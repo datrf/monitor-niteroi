@@ -192,6 +192,7 @@ def waze(d):
         A.append(dict(tp=tp, sub=p.get('tx_subtipo_alerta'), rua=rua, la=round(la, 5), lo=round(lo, 5), t=te.strftime('%d/%m %Hh%M') if te else None, h=h,
                       rec=h is not None and h <= CFG.get('waze_recente_h', 3), nit=NIT_POLY.contains(Point(lo, la)), conf=p.get('li_confianca'),
                       mun=bool(p.get('tx_informe_municipal') in (True, 'true', 1))))
+    A = [a for a in A if a['nit']]   # só Niterói
     A.sort(key=lambda a: (a['h'] if a['h'] is not None else 99))
     T = []
     try:
@@ -345,7 +346,7 @@ def leitura(d):
     L.append(['Encostas.', ('Acima da referência em ' + '; '.join(f"{c['n']} ({', '.join(c['c'])})" for c in crit[:6]) + '.') if crit else
               f"Nenhum pluviômetro acima das referências ({C['h1_alto']} mm/1 h, {C['h24_alto']} mm/24 h, {C['h96_alto']} mm/96 h)."])
     L.append(['Sirenes.', (f"{len(sir_on)} fora de desmobilizada: " + ', '.join(f"{s['n']} ({s['st']})" for s in sir_on) + '.') if sir_on else f"Todas as {len(d.get('sir', []))} sirenes desmobilizadas."])
-    ruas = lambda X: ', '.join(dict.fromkeys((a['rua'] or 'via sem nome') + ('' if a['nit'] else ' (fora de Niterói)') for a in X))
+    ruas = lambda X: ', '.join(dict.fromkeys((a['rua'] or 'via sem nome') for a in X))
     tx = f"Waze, últimas {RH} h: " + (f"{len(alag)} alagamento(s) informado(s) ({ruas(alag[:8])})" if alag else 'nenhum alagamento informado')
     tx += f"; {len(fech)} via(s) fechada(s) ou obstáculo." if fech else '.'
     if len(alag24) > len(alag): tx += f" Nas últimas 24 h, {len(alag24)} relatos de alagamento ainda abertos no Waze (relatos de usuários, sem confirmação)."
@@ -353,9 +354,6 @@ def leitura(d):
     if p4: L.append(['Próximas 48 h.', f"Pico de chuva previsto {br(p4['p4'])} mm em 4 h ({p4['n']}, a partir de {p4['p4t']}); rajada até {gu['gust']} km/h ({gu['gt']})."])
     if om: L.append(['Mar.', f"Ondas de até {br(om['ondmax'])} m previstas ({om['n']}, {om['ondt']})" + (' — atenção para ressaca.' if (om['ondmax'] or 0) >= C['onda_ressaca'] else '.')])
     if hi: L.append(['Calor.', f"Sensação térmica máxima prevista {br(hi['hi'], 0)} °C ({hi['n']})" + (' — faixa de perigo.' if hi['hi'] >= 41 else '.')])
-    V = (d.get('viz') or {}).get('m', {})
-    vz = [f"{m} {br(V[m]['max24'][1] or 0)} mm/24 h" for m in VIZ if V.get(m, {}).get('max24')]
-    if vz: L.append(['Vizinhos.', 'Maior acumulado em 24 h: ' + ', '.join(vz) + '.'])
     d['leitura'] = L; d['crit'] = crit
     d['kpi'] = dict(est=est.get('n'), h1=[t1[0]['n'], v(t1[0], 1)] if st else None, h24=[t24[0]['n'], v(t24[0], 3)] if st else None,
                     h96=[t96[0]['n'], v(t96[0], 4)] if st else None, sir=len(sir_on), alag=len(alag), alag24=len(alag24), fech=len(fech),
@@ -389,7 +387,9 @@ def main():
     out['lastupd'] = (f'<b>Última atualização automática: {NOW:%d/%m/%Y} às {G}.</b> <span class="src">Coleta a cada 15 minutos. ' +
                       ' · '.join(f'{k}: {v}' for k, v in out['fontes'].items()) + ('. <b>Fontes com falha mantêm o último dado obtido.</b>' if falhas else '') + '</span>')
     est = (d.get('tempo') or {}).get('estagio') or {}
-    out['stamp'] = f"<b>{NOW:%d/%m/%Y} · {G}</b><br>Niterói em estágio de {str(est.get('n', '?')).lower()}<br>{EST.get('stamp', '').split('<br>')[-1] if EST.get('stamp') else ''}"
+    av = [a for k in ('inmet_calor', 'inmet_vento') for a in (EST.get(k) or []) if 'Niterói' in a.get('ms', []) and a.get('vig')]
+    out['stamp'] = (f"<b>{NOW:%d/%m/%Y} · {G}</b><br>Niterói em estágio de {str(est.get('n', '?')).lower()}<br>" +
+                    ('INMET: ' + ', '.join(f"{a['tipo'].lower()} ({a['cor']})" for a in av) if av else 'Atualização automática'))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump(out, open(OUT, 'w'), ensure_ascii=False, separators=(',', ':'))
     log('gravado', OUT, os.path.getsize(OUT), 'bytes'); log(json.dumps(STATUS, ensure_ascii=False, indent=1))

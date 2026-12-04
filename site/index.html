@@ -456,7 +456,7 @@ table.ht{width:100%;table-layout:fixed}table.ht td,table.ht th{padding:6px 8px;w
 <header class="top">
   <div class="brand">
     <div class="t">Monitor de Eventos Climáticos · Niterói</div>
-    <div class="s">Visão de Defesa Civil · Niterói, vizinhos de apoio e todas as camadas do monitor estadual</div>
+    <div class="s">Visão de Defesa Civil · alertas e monitoramento de Niterói</div>
   </div>
   <div class="kpis" id="kpis"></div>
   <div class="stamp" id="stamp"></div>
@@ -470,7 +470,7 @@ table.ht{width:100%;table-layout:fixed}table.ht td,table.ht th{padding:6px 8px;w
   <aside id="side">
     <div class="grab" id="grab" title="Arraste para cima ou para baixo"></div>
     <div class="tabs" id="tabs">
-      <button class="tab on" data-v="v-nit">Niterói</button><button class="tab" data-v="v-nsa">Sirenes e apoio</button><button class="tab" data-v="v-ntr">Trânsito</button><button class="tab" data-v="v-nmr">Mar</button><button class="tab" data-v="v-nvz">Vizinhos</button>
+      <button class="tab on" data-v="v-nit">Niterói</button><button class="tab" data-v="v-nsa">Sirenes e apoio</button><button class="tab" data-v="v-ntr">Trânsito</button><button class="tab" data-v="v-nmr">Mar</button><button class="tab" data-v="v-nvz">Apoio</button>
       <button class="tab" data-v="v-st">Estações</button>
       <button class="tab" data-v="v-bo">Boletim</button><button class="tab" data-v="v-imp">Impacto</button><button class="tab" data-v="v-ch">Chuva</button><button class="tab" data-v="v-cal">Calor</button><button class="tab" data-v="v-ven">Vento</button>
       <button class="tab" data-v="v-mu">Municípios</button>
@@ -490,9 +490,9 @@ table.ht{width:100%;table-layout:fixed}table.ht td,table.ht th{padding:6px 8px;w
 </div>
 <script src="leaflet.js"></script>
 <script src="vel/leaflet-velocity.min.js"></script>
-<script src="risk/risk.js"></script>
+<script src="risk/risk.js?v=2"></script>
 <script src="risk/tools.js"></script>
-<script src="nit.js?v=3"></script>
+<script src="nit.js?v=6"></script>
 <script>
 // No celular, o conteúdo das dicas (tooltips) vira um cartão fixo ao tocar.
 (function(){
@@ -593,6 +593,7 @@ function vin(m){
 const STXT = {atencao:'atenção', alerta:'alerta', inundacao:'inundação', normal:'normal'};
 function munStyle(f){
   const p = f.properties, line = dark ? '#0f1418' : '#ffffff';
+  if (p.n !== 'Niterói' && window.NIT_ONLY !== false) return {stroke:false, weight:0, fillColor:'#000', fillOpacity:0};
   if (mode === 'hid' || mode === 'geo') return {stroke:false, color:line, weight:0, fillColor:RISK[mode === 'hid' ? p.hid : p.geo].c, fillOpacity:fillOp};
   if (mode === 'vin') return {stroke:false, color:line, weight:0, fillColor:VC[vin(p.n).k].c, fillOpacity:fillOp};
   if (mode === 'gust') { const h = heatOf(p.n); return {stroke:false, color:line, weight:0, fillColor:h && h[4] != null ? GC[gcat(h[4])].c : '#dcd8d0', fillOpacity:fillOp}; }
@@ -642,7 +643,7 @@ function legendMode(){
 }
 const rhName = k => D.rh.features.find(f => f.properties.rh === k).properties.nome;
 
-fetch('data.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.json()).then(data => { D = data; init(); initUpdate(); sheetInit(); tapInit(); chgInit(); msrchInit(); })
+fetch('data.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.json()).then(data => { D = data; if (window.nitFilter) nitFilter(); init(); initUpdate(); sheetInit(); tapInit(); chgInit(); msrchInit(); })
   .catch(e => { console.error('LOADERR', e && e.stack);  $('map').innerHTML = '<p style="padding:20px">Não foi possível carregar os dados.</p>'; });
 
 function statusOf(s){
@@ -973,7 +974,7 @@ function renderRivers(q=''){
 function renderMuns(q=''){
   const n = t => t.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
   const rk = c => RORD.indexOf(c);
-  const fs = D.mun.features.map(f => f.properties).filter(p => n(p.n).includes(n(q)))
+  const fs = D.mun.features.map(f => f.properties).filter(p => window.NIT_ONLY === false || p.n === 'Niterói').filter(p => n(p.n).includes(n(q)))
     .sort((a,b) => rk(b.hid) - rk(a.hid) || rk(b.geo) - rk(a.geo) || a.n.localeCompare(b.n));
   const rb = c => `<span class="rb ${c}" style="background:${RISK[c].c}">${RISK[c].t}</span>`;
   const rows = fs.map(p => `<tr class="row${selMun === p.n ? ' sel' : ''}" data-m="${p.n}"><td><span class="sn">${p.n}</span>${chgTag(CHG.mu[p.n])}<div class="sr">${[...p.rh.t, ...p.rh.p].map(k => 'RH ' + k).join(' · ')}</div></td>

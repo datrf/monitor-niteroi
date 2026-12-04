@@ -57,6 +57,7 @@ const RkGrid = L.GridLayer.extend({
     const c = L.DomUtil.create('canvas','leaflet-tile'), s = this.getTileSize(), dpr = window.devicePixelRatio || 1;
     c.width = s.x*dpr; c.height = s.y*dpr; c.style.width = s.x+'px'; c.style.height = s.y+'px';
     const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
+    if (window.nClip) nClip(ctx, coords, s);
     if (RK.loaded) { try { this.options.draw(ctx, coords); } catch(e) { console.error(e); } }
     return c;
   }
