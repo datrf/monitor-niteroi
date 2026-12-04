@@ -7,5 +7,7 @@
   "h96_alto": 140,
   "_h96": "Provisório, sem fonte oficial: confirmar com a SMDCG.",
   "onda_ressaca": 2.5,
-  "_onda": "Altura de onda a partir da qual a Marinha costuma emitir aviso de ressaca."
+  "_onda": "Altura de onda a partir da qual a Marinha costuma emitir aviso de ressaca.",
+  "waze_recente_h": 3,
+  "_waze": "Janela (horas) para considerar um alerta do Waze recente nos indicadores e na leitura."
 }

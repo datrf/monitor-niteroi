@@ -146,7 +146,7 @@ def apoio(d):
         p = f['properties']; la, lo = xy(f)
         if la is None: continue
         A.append(dict(n=str(pick(p, 'NOME', 'PONTO', 'LOCAL', 'TX_') or 'Ponto de apoio'), e=pick(p, 'ENDERE', 'LOGRAD'),
-                      c=pick(p, 'COMUNID', 'AREA', 'BAIRRO'), la=la, lo=lo, raw={k: v for k, v in p.items() if v not in (None, '') and not k.lower().startswith(('objectid', 'globalid', 'shape'))}))
+                      c=pick(p, 'COMUNID', 'AREA', 'BAIRRO'), la=la, lo=lo))
     N = []
     try:
         for f in query('Grouplayer_SMDCG_MINIMPAC_AGOL', 10):
@@ -173,20 +173,24 @@ def wtype(a, s):
     return 'outro'
 @source('Waze (alertas e trânsito)')
 def waze(d):
+    from shapely.geometry import shape, Point
+    NIT_POLY = shape(next(f for f in json.load(open(os.path.join(STATIC, 'mun.json')))['features'] if f['properties']['n'] == 'Niterói')['geometry']).buffer(0.003)
     s1 = 'WAZE_Alertas_LIVE'; F = query(s1, layer_id(s1), geo=False)
-    A = []
+    A = []; cont = {}
     for f in F:
         p = f['properties']
         if p.get('dt_saida'): continue
         la, lo = num(p.get('db_lat')), num(p.get('db_long'))
         if la is None: continue
-        te = ms(p.get('dt_entrada'))
-        tp = wtype(p.get('tx_tipo_alerta'), p.get('tx_subtipo_alerta'))
-        if tp == 'outro' and re.search(r'BURACO', nrm(p.get('tx_subtipo_alerta'))): continue   # buraco não é evento climático
-        A.append(dict(tp=tp, sub=p.get('tx_subtipo_alerta'), rua=p.get('tx_rua'), la=round(la, 5), lo=round(lo, 5),
-                      t=te.strftime('%d/%m %Hh%M') if te else None, h=round((NOW - te).total_seconds() / 3600, 1) if te else None,
-                      conf=p.get('li_confianca'), mun=bool(p.get('tx_informe_municipal') in (True, 'true', 1))))
-    A = [a for a in A if a['h'] is None or a['h'] <= 24]
+        tp = wtype(p.get('tx_tipo_alerta'), p.get('tx_subtipo_alerta')); cont[tp] = cont.get(tp, 0) + 1
+        if tp in ('outro', 'congestionamento'): continue   # buraco, perigo genérico e lentidão ficam fora (o trânsito lento vem em linhas)
+        te = ms(p.get('dt_entrada')); h = round((NOW - te).total_seconds() / 3600, 1) if te else None
+        if h is not None and h > 24: continue
+        rua = p.get('tx_rua'); rua = None if str(rua).lower() in ('nan', 'none', '') else rua
+        A.append(dict(tp=tp, sub=p.get('tx_subtipo_alerta'), rua=rua, la=round(la, 5), lo=round(lo, 5), t=te.strftime('%d/%m %Hh%M') if te else None, h=h,
+                      rec=h is not None and h <= CFG.get('waze_recente_h', 3), nit=NIT_POLY.contains(Point(lo, la)), conf=p.get('li_confianca'),
+                      mun=bool(p.get('tx_informe_municipal') in (True, 'true', 1))))
+    A.sort(key=lambda a: (a['h'] if a['h'] is not None else 99))
     T = []
     try:
         s2 = 'WAZE_Tráfego_LIVE'; G = query(s2, layer_id(s2))
@@ -200,9 +204,8 @@ def waze(d):
                           vel=num(pick(p, 'VELOC', 'SPEED')), atr=num(pick(p, 'ATRASO', 'DELAY'))))
     except Exception as e: log('trânsito Waze:', e)
     d['waze'] = dict(a=A, t=T, ts=NOW.strftime('%d/%m/%Y %H:%M'), fonte='Waze for Cities, publicado pela Prefeitura de Niterói')
-    c = {}
-    for a in A: c[a['tp']] = c.get(a['tp'], 0) + 1
-    return ', '.join(f'{v} {k}' for k, v in c.items()) or 'sem alertas'
+    r = [a for a in A if a['rec']]
+    return f"{len(A)} alertas de interesse em 24 h ({len(r)} nas últimas {CFG.get('waze_recente_h', 3)} h); no feed: " + ', '.join(f'{v} {k}' for k, v in cont.items())
 
 # ------------------------------------------------------------------ previsão, vento, calor e mar (Open-Meteo)
 PTS = [('Centro', -22.894, -43.123), ('Zona Sul (Icaraí)', -22.905, -43.105), ('Zona Norte (Fonseca)', -22.885, -43.085),
@@ -321,7 +324,9 @@ def leitura(d):
         if v(s, 3) >= C['h24_alto']: c.append(f"{v(s, 3):.1f} mm em 24 h")
         if v(s, 4) >= C['h96_alto']: c.append(f"{v(s, 4):.1f} mm em 96 h")
         if c: crit.append(dict(n=s['n'], c=c))
-    W = d.get('waze', {}).get('a', []); alag = [a for a in W if a['tp'] == 'alagamento']; fech = [a for a in W if a['tp'] in ('via fechada', 'obstáculo')]
+    W = d.get('waze', {}).get('a', []); RH = C.get('waze_recente_h', 3)
+    alag = [a for a in W if a['tp'] == 'alagamento' and a.get('rec')]; alag24 = [a for a in W if a['tp'] == 'alagamento']
+    fech = [a for a in W if a['tp'] in ('via fechada', 'obstáculo') and a.get('rec')]
     sir_on = [s for s in d.get('sir', []) if s['st'] and not re.search(r'desmob', s['st'], re.I)]
     P = d.get('prev', {}).get('pts', []); Mr = d.get('mar', {}).get('pts', [])
     p4 = max(P, key=lambda p: p['p4']) if P else None; gu = max(P, key=lambda p: p['gust']) if P else None
@@ -337,7 +342,11 @@ def leitura(d):
     L.append(['Encostas.', ('Acima da referência em ' + '; '.join(f"{c['n']} ({', '.join(c['c'])})" for c in crit[:6]) + '.') if crit else
               f"Nenhum pluviômetro acima das referências ({C['h1_alto']} mm/1 h, {C['h24_alto']} mm/24 h, {C['h96_alto']} mm/96 h)."])
     L.append(['Sirenes.', (f"{len(sir_on)} fora de desmobilizada: " + ', '.join(f"{s['n']} ({s['st']})" for s in sir_on) + '.') if sir_on else f"Todas as {len(d.get('sir', []))} sirenes desmobilizadas."])
-    L.append(['Trânsito.', (f"Waze: {len(alag)} alagamento(s)" + (': ' + ', '.join(a['rua'] or '?' for a in alag[:5]) if alag else '') + f"; {len(fech)} via(s) fechada(s) ou obstáculo.") if (alag or fech) else 'Waze sem alagamento nem via fechada informados.'])
+    ruas = lambda X: ', '.join(dict.fromkeys((a['rua'] or 'via sem nome') + ('' if a['nit'] else ' (fora de Niterói)') for a in X))
+    tx = f"Waze, últimas {RH} h: " + (f"{len(alag)} alagamento(s) informado(s) ({ruas(alag[:8])})" if alag else 'nenhum alagamento informado')
+    tx += f"; {len(fech)} via(s) fechada(s) ou obstáculo." if fech else '.'
+    if len(alag24) > len(alag): tx += f" Nas últimas 24 h, {len(alag24)} relatos de alagamento ainda abertos no Waze (relatos de usuários, sem confirmação)."
+    L.append(['Trânsito.', tx])
     if p4: L.append(['Próximas 48 h.', f"Pico de chuva previsto {br(p4['p4'])} mm em 4 h ({p4['n']}, a partir de {p4['p4t']}); rajada até {gu['gust']} km/h ({gu['gt']})."])
     if om: L.append(['Mar.', f"Ondas de até {br(om['ondmax'])} m previstas ({om['n']}, {om['ondt']})" + (' — atenção para ressaca.' if (om['ondmax'] or 0) >= C['onda_ressaca'] else '.')])
     if hi: L.append(['Calor.', f"Sensação térmica máxima prevista {br(hi['hi'], 0)} °C ({hi['n']})" + (' — faixa de perigo.' if hi['hi'] >= 41 else '.')])
@@ -346,7 +355,7 @@ def leitura(d):
     if vz: L.append(['Vizinhos.', 'Maior acumulado em 24 h: ' + ', '.join(vz) + '.'])
     d['leitura'] = L; d['crit'] = crit
     d['kpi'] = dict(est=est.get('n'), h1=[t1[0]['n'], v(t1[0], 1)] if st else None, h24=[t24[0]['n'], v(t24[0], 3)] if st else None,
-                    h96=[t96[0]['n'], v(t96[0], 4)] if st else None, sir=len(sir_on), alag=len(alag), fech=len(fech),
+                    h96=[t96[0]['n'], v(t96[0], 4)] if st else None, sir=len(sir_on), alag=len(alag), alag24=len(alag24), fech=len(fech),
                     gust=gu['gust'] if gu else None, onda=om['ondmax'] if om else None, hi=hi['hi'] if hi else None)
     G = hhmm(NOW)
     d['wpp'] = (f"*MONITOR NITERÓI · {NOW:%d/%m/%Y} {G}*\n\n" + '\n'.join(f"*{a.upper()}* {t}" for a, t in L) +

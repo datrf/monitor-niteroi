@@ -130,7 +130,7 @@ function header(){
   const K = [[k.h1 ? br(k.h1[1]) + ' mm' : '–', 'maior em 1 h' + (k.h1 ? ' · ' + k.h1[0] : '')],
              [k.h24 ? br(k.h24[1]) + ' mm' : '–', 'maior em 24 h' + (k.h24 ? ' · ' + k.h24[0] : '')],
              [k.h96 ? br(k.h96[1]) + ' mm' : '–', 'maior em 96 h'],
-             [k.sir ?? '–', 'sirenes acionadas'], [k.alag ?? '–', 'alagamentos (Waze)'],
+             [k.sir ?? '–', 'sirenes acionadas'], [k.alag ?? '–', `alagamentos Waze ${D.cfg?.waze_recente_h || 3} h` + (k.alag24 > k.alag ? ` · ${k.alag24} em 24 h` : '')],
              [k.gust != null ? k.gust + ' km/h' : '–', 'rajada prevista 48 h'], [k.onda != null ? br(k.onda) + ' m' : '–', 'onda máx. prevista']];
   $('#kpis').innerHTML = K.map(([v, l]) => `<div class="kpi"><div class="v num">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join('');
   const bad = Object.entries(D.fontes || {}).filter(([, v]) => !v.startsWith('ok'));
@@ -203,13 +203,13 @@ function mar(){
 }
 
 function tra(){
-  const A = D.waze?.a || [], T = D.waze?.t || [];
-  const ord = ['alagamento','via fechada','obstáculo','acidente','congestionamento','outro'];
-  $('#v-tra').innerHTML = `<div class="h">Alertas do Waze em Niterói · últimas 24 h</div>` +
-    ord.map(k => { const x = A.filter(a => a.tp === k); return x.length ? `<div class="h" style="padding-top:8px">${k} · ${x.length}</div>` + x.map(a =>
-      `<div class="li row" style="cursor:pointer" data-la="${a.la}" data-lo="${a.lo}">${esc(a.rua || 'Via sem nome')} <span class="src" style="padding:0">${esc(a.sub || '')} · ${esc(a.t || '')}</span></div>`).join('') : ''; }).join('') +
-    (A.length ? '' : '<div class="p">Nenhum alerta relevante.</div>') +
-    `<div class="h">Trânsito lento ou parado · ${T.length} trecho(s)</div><div class="src">Desenhados no mapa. ${esc(D.waze?.fonte || '')}. Buracos são omitidos.</div>`;
+  const A = D.waze?.a || [], T = D.waze?.t || [], RH = D.cfg?.waze_recente_h || 3;
+  const ord = ['alagamento','via fechada','obstáculo','acidente'];
+  const item = a => `<div class="li row" style="cursor:pointer${a.rec ? '' : ';color:var(--muted)'}" data-la="${a.la}" data-lo="${a.lo}">${esc(a.rua || 'Via sem nome')}${a.nit ? '' : ' <span class="tag" style="background:#6b7f8e">fora de Niterói</span>'} <span class="src" style="padding:0">${esc(a.sub || '')} · desde ${esc(a.t || '?')}</span></div>`;
+  const grp = (X, tit) => `<div class="h">${tit}</div>` + (X.length ? ord.map(k => { const x = X.filter(a => a.tp === k); return x.length ? `<div class="h" style="padding-top:6px">${k} · ${x.length}</div>` + x.map(item).join('') : ''; }).join('') : '<div class="p">Nenhum.</div>');
+  $('#v-tra').innerHTML = grp(A.filter(a => a.rec), `Alertas do Waze · últimas ${RH} h`) + grp(A.filter(a => !a.rec), `Ainda abertos no Waze · de ${RH} a 24 h atrás`) +
+    `<div class="src">Relatos de usuários do Waze, sem confirmação; um alerta antigo pode continuar aberto depois que a água baixou. Buracos, perigos genéricos e lentidão são omitidos.</div>` +
+    `<div class="h">Trânsito lento ou parado · ${T.length} trecho(s)</div><div class="src">Ligue a camada "Trânsito lento" no mapa. ${esc(D.waze?.fonte || '')}.</div>`;
   bindGo('#v-tra .row');
 }
 
@@ -272,8 +272,8 @@ function layers(){
   if (on('obm')) for (const u of D.viz?.obm || []) pin(u.la, u.lo, `<svg width="20" height="20"><circle cx="10" cy="10" r="8.5" fill="${u.nv > 1 ? '#c92a2a' : u.nv ? '#e0701f' : '#b3261e'}" stroke="#fff" stroke-width="2"/><text x="10" y="13.5" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" font-family="Inter,sans-serif">BM</text></svg>`, u.d, {s: [20, 20], a: [10, 10]})
       .bindPopup(`<b>${esc(u.d)}</b> · ${esc(u.cba)}<br>${esc(u.e || '')}<br>${u.nv ? 'Em alerta: ' + esc((u.cond || []).join('; ')) : 'Sem alerta no monitor estadual'}${u.t3 != null ? '<br>Até o 3º GBM: ' + u.t3 + ' min por estrada' : ''}`).addTo(G('obm'));
   if (on('waze')) { const WC = {'alagamento':'#1971c2','via fechada':'#c92a2a','obstáculo':'#e0701f','acidente':'#7048e8','congestionamento':'#868e96','outro':'#868e96'};
-    for (const a of D.waze?.a || []) L.circleMarker([a.la, a.lo], {radius: a.tp === 'alagamento' ? 8 : 5, color: '#fff', weight: 1.5, fillColor: WC[a.tp], fillOpacity: .95})
-      .bindPopup(`<b>Waze: ${esc(a.tp)}</b><br>${esc(a.rua || '')}<br>${esc(a.sub || '')} · desde ${esc(a.t || '?')}`).addTo(G('waze')); }
+    for (const a of D.waze?.a || []) L.circleMarker([a.la, a.lo], {radius: (a.tp === 'alagamento' ? 8 : 5) - (a.rec ? 0 : 2), color: '#fff', weight: 1.5, fillColor: WC[a.tp], fillOpacity: a.rec ? .95 : .45})
+      .bindPopup(`<b>Waze: ${esc(a.tp)}</b>${a.rec ? '' : ' (relato antigo)'}<br>${esc(a.rua || '')}<br>${esc(a.sub || '')} · desde ${esc(a.t || '?')}<br><span style="color:#888">Relato de usuário, sem confirmação</span>`).addTo(G('waze')); }
   if (on('transito')) for (const t of D.waze?.t || []) if (t.c) L.polyline(t.c, {color: (t.lvl || 0) >= 4 ? '#c92a2a' : '#e0701f', weight: 4, opacity: .8})
       .bindPopup(`<b>${esc(t.rua || 'Trecho')}</b><br>${t.vel != null ? 'Velocidade ' + br(t.vel, 0) + ' km/h' : ''}${t.atr != null ? ' · atraso ' + br(t.atr, 0) + ' s' : ''}`).addTo(G('transito'));
   if (on('prev')) for (const p of D.prev?.pts || []) pin(p.la, p.lo, `<div style="background:#0d2233;color:#fff;border-radius:4px;padding:2px 6px;font:600 11px Inter,sans-serif;white-space:nowrap">${br(p.p24, 0)} mm · ${p.gust} km/h</div>`, p.n, {s: [90, 20], a: [45, 10]})
