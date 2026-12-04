@@ -362,6 +362,28 @@ def leitura(d):
     d['wpp'] = (f"*MONITOR NITERÓI · {NOW:%d/%m/%Y} {G}*\n\n" + '\n'.join(f"*{a.upper()}* {t}" for a, t in L) +
                 "\n\n_Fontes: SMDCG Niterói (SVIDA), Waze/Prefeitura, CEMADEN, Alerta Rio, INMET, Open-Meteo._")
 
+HIST = os.path.join(ROOT, 'data')
+def historico(d, est):
+    """Guarda no repositório (dados públicos): leituras dos pluviômetros da SMDCG e retrato do bloco de Niterói."""
+    os.makedirs(os.path.join(HIST, 'hist'), exist_ok=True)
+    st = [s for s in d.get('pluv', {}).get('st', []) if s.get('age', 9999) <= 60]
+    if st:
+        ts = d['pluv'].get('ts')
+        f = os.path.join(HIST, 'hist', f'pluv-{NOW:%Y-%m}.jsonl')
+        last = None
+        if os.path.exists(f):
+            with open(f, encoding='utf-8') as fh:
+                for line in fh: last = line
+        if not last or json.loads(last).get('t') != f'{NOW:%Y}/{ts}':
+            with open(f, 'a', encoding='utf-8') as fh:
+                fh.write(json.dumps({'t': f'{NOW:%Y}/{ts}', 'c': NOW.strftime('%Y-%m-%d %H:%M'),
+                                     'v': {s['n']: s['v'][1:] for s in st}}, ensure_ascii=False, separators=(',', ':')) + '\n')
+    snap = dict(d); snap['gerado'] = NOW.strftime('%Y-%m-%d %H:%M')
+    snap['estadual'] = {k: est.get(k) for k in ('plu', 'sirenes', 'focos', 'inmet', 'inmet_txt', 'cemaden') if k in est}
+    if snap['estadual'].get('plu'): snap['estadual']['plu'] = {'ts': est['plu'].get('ts'), 'st': [x for x in est['plu']['st'] if x[2] == 'Niterói']}
+    if snap['estadual'].get('sirenes'): snap['estadual']['sirenes'] = {'s': [x for x in est['sirenes']['s'] if x[4] == 'Niterói']}
+    json.dump(snap, open(os.path.join(HIST, 'nit-latest.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+
 def main():
     global EST
     prev = load_prev()
@@ -402,6 +424,8 @@ def main():
     av = [a for k in ('inmet_calor', 'inmet_vento') for a in (EST.get(k) or []) if 'Niterói' in a.get('ms', []) and a.get('vig')]
     out['stamp'] = (f"<b>{NOW:%d/%m/%Y} · {G}</b><br>Niterói em estágio de {str(est.get('n', '?')).lower()}<br>" +
                     ('INMET: ' + ', '.join(f"{a['tipo'].lower()} ({a['cor']})" for a in av) if av else 'Atualização automática'))
+    try: historico(d, EST); STATUS['histórico'] = 'ok'
+    except Exception as e: STATUS['histórico'] = 'falhou: ' + str(e)[:100]
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump(out, open(OUT, 'w'), ensure_ascii=False, separators=(',', ':'))
     log('gravado', OUT, os.path.getsize(OUT), 'bytes'); log(json.dumps(STATUS, ensure_ascii=False, indent=1))
