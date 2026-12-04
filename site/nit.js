@@ -27,7 +27,8 @@ function nPin(la, lo, html, s){ return L.marker([la, lo], {pane: 'nit', icon: L.
 function nitInit(){
   const N = D.nit; if (!N) return;
   map.createPane('nit').style.zIndex = 470; map.createPane('nitl').style.zIndex = 445; map.createPane('osm').style.zIndex = 315;
-  regLayer('osm', L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {pane: 'osm', maxZoom: 19, subdomains: 'abcd', opacity: .9}));
+  regLayer('osm', L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {pane: 'osm', maxZoom: 19, opacity: .85, attribution: '© colaboradores do OpenStreetMap'}));
+  L.control.attribution({prefix: false, position: 'bottomright'}).addTo(map);
   window.nPluL = L.layerGroup(); nDrawPlu(); regLayer('npl', nPluL);
   const gs = L.layerGroup();
   (N.sir || []).forEach(s => { if (s.la) nPin(s.la, s.lo, `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M9 2 16 15H2Z" fill="${nSirOn(s) ? '#c92a2a' : '#6b7f8e'}" stroke="#fff" stroke-width="1.5"/></svg>`)
