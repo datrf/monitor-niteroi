@@ -208,7 +208,7 @@ def waze(d):
     except Exception as e: log('trânsito Waze:', e)
     d['waze'] = dict(a=A, t=T, ts=NOW.strftime('%d/%m/%Y %H:%M'), fonte='Waze for Cities, publicado pela Prefeitura de Niterói')
     r = [a for a in A if a['rec']]
-    return f"{len(A)} alertas de interesse em 24 h ({len(r)} nas últimas {CFG.get('waze_recente_h', 3)} h); no feed: " + ', '.join(f'{v} {k}' for k, v in cont.items())
+    return f"{len(A)} alertas de interesse em 24 h ({len(r)} nas últimas {CFG.get('waze_recente_h', 3)} h)"
 
 # ------------------------------------------------------------------ previsão, vento, calor e mar (Open-Meteo)
 PTS = [('Centro', -22.894, -43.123), ('Zona Sul (Icaraí)', -22.905, -43.105), ('Zona Norte (Fonseca)', -22.885, -43.085),
