@@ -490,9 +490,9 @@ table.ht{width:100%;table-layout:fixed}table.ht td,table.ht th{padding:6px 8px;w
 </div>
 <script src="leaflet.js"></script>
 <script src="vel/leaflet-velocity.min.js"></script>
-<script src="risk/risk.js?v=2"></script>
+<script src="risk/risk.js?v=3"></script>
 <script src="risk/tools.js"></script>
-<script src="nit.js?v=7"></script>
+<script src="nit.js?v=8"></script>
 <script>
 // No celular, o conteúdo das dicas (tooltips) vira um cartão fixo ao tocar.
 (function(){
@@ -544,7 +544,7 @@ const LDEF = [
   ['Limites', [['munl','Limites municipais',true],['munn','Nomes dos municípios',true,8.5],['rhl','Limites das regiões hidrográficas',true],['rhn','Nomes das regiões hidrográficas',false,7.4]]],
   ['Hidrografia', [['rvm','Rios principais (traçado modelado)',true],['rvc','Rios costeiros (esquemático)',true],['rvb','Afluentes sem nome',true],['rvn','Nomes dos rios',false,8]]],
   ['Quartéis CBMERJ', [['obm','Quartéis com área de atuação',true],['obmn','Nomes dos quartéis',false,9],['obma','Áreas de atuação (quartel mais próximo)',false],['obme','Unidades especializadas (CBA VIII e X)',true]]],
-  ['Saúde', [['hosp','Hospitais (CNES · leitos e UTI)',false],['upa','Pronto atendimento e UPA 24 h',false]]],
+  ['Saúde', [['hosp','Hospitais públicos (CNES · leitos e UTI)',false],['hospp','Hospitais privados e filantrópicos (CNES)',false],['upa','Pronto atendimento e UPA 24 h',false]]],
   ['Vento', [['wind','Vento previsto animado (Open-Meteo)',false],['vq','Quartéis em alerta de vento',true]]],
   ['Calor e fogo', [['heat','Sensação térmica prevista (índice de calor)',false],['fire','Focos de incêndio · INPE, últimas 48 h',true],['cq','Quartéis em alerta de calor e fogo',true]]],
   ['Risco e impacto', [['imp','Área de impacto (5 km dos pluviômetros com chuva forte)',true],['fcu','Favelas e comunidades urbanas (IBGE)',false,10]]],

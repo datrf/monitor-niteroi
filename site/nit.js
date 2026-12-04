@@ -43,7 +43,16 @@ function nClip(ctx, coords, size){
   ctx.clip('evenodd');
 }
 
+// natureza do hospital: CNES (natureza jurídica, coletada pelo coletor) e, na falta, pelo nome
+function hospNat(h){
+  const N = (D.nit && D.nit.hosp_nat) || {}; if (N[h[0]]) return N[h[0]];
+  if (h[2] === 73) return 'pub';
+  if (/munic|estadual|federal|universit|^ses |sms |pol[ií]cia|militar|ex[eé]rcito|marinha|aeron|naval|fiocruz|inca\b|upa\b|seap|orencio|getulio vargas filho|psiqui[aá]trico de jurujuba|pol[ií]cl[ií]nica|funda[cç][aã]o municipal/i.test(h[1])) return 'pub';
+  if (/santa casa|benefic|miseric|filantr|associa[cç][aã]o|irmandade|sociedade/i.test(h[1])) return 'fil';
+  return 'priv';
+}
 window.NSW = {
+  hospp:'<i class="hsw" style="background:#fff;color:#7048e8;border-color:#7048e8">+</i>',
   osm:'<i class="sq" style="background:#e8e3d8;border:1px solid #b9b3a6"></i>',
   npl:'<i class="dt" style="background:#2a73ad"></i>', nsr:'<span style="color:#6b7f8e;font-size:12px;line-height:1">▲</span>',
   nap:'<i class="sq" style="background:#2b8a57">+</i>', nnd:'<i class="dt" style="background:#7048e8;width:8px;height:8px"></i>',
@@ -150,7 +159,7 @@ function renderNit(){
     <div class="blk"><h3>Leitura da situação · ${NESC(N.gerado_txt || '')}</h3><ul style="margin:0;padding-left:18px">${(N.leitura || []).map(([a, b]) => `<li style="margin:3px 0"><b>${NESC(a)}</b> ${NESC(b)}</li>`).join('')}</ul>
       <div style="margin-top:8px"><button class="btn2" id="nCp">Copiar boletim de Niterói (WhatsApp)</button> <span class="note" id="nCpm"></span></div></div>
     <div class="blk"><h3>Avisos da Defesa Civil de Niterói</h3>${av.length ? av.map(a => `<p style="margin:4px 0"><b>${NESC(a.tit)}</b>${a.nivel ? ` · ${NESC(a.tit2 || '')}: ${NESC(a.nivel)}` : ''}<br><span class="note">${NESC(a.desc)}</span></p>`).join('') : '<p class="note">Sem aviso publicado.</p>'}</div>
-    <div class="blk"><h3>Previsão da meteorologia da SMDCG</h3><p><b>Hoje.</b> ${NESC(t.hoje || '—')}</p><p style="margin-top:4px"><b>Amanhã.</b> ${NESC(t.amanha || '—')}</p></div>
+    <div class="blk"><h3>Previsão da meteorologia da SMDCG</h3><p><b>Hoje.</b> ${NESC(t.hoje || '—').replace(/\n+/g, ' ')}</p><p style="margin-top:4px"><b>Próximos dias.</b> ${NESC(t.amanha || '—').replace(/(pulalinha|\n)+/g, '<br>')}</p></div>
     <div class="blk"><h3>Estações acima das referências</h3>${(N.crit || []).length ? N.crit.map(c => `<p><b>${NESC(c.n)}</b>: ${NESC(c.c.join(', '))}</p>`).join('') : '<p class="note">Nenhuma.</p>'}
       <p class="note" style="margin-top:4px">Referências provisórias: ${N.cfg?.h1_alto} mm/1 h, ${N.cfg?.h24_alto} mm/24 h, ${N.cfg?.h96_alto} mm/96 h. Ajustar ao protocolo de sirenes da SMDCG.</p></div>
     <div class="secth">Pluviômetros da Defesa Civil de Niterói · leitura ${NESC(N.pluv?.ts || '')} · ordenado por ${P.l}</div>

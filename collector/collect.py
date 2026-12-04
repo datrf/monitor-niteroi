@@ -126,7 +126,7 @@ def tempo(d):
         x = f['properties']
         av.append(dict(tit=x.get('tx_titulo'), desc=x.get('tx_descrip'), tit2=x.get('tx_titulo1'), nivel=x.get('tx_nivel')))
     pv = p[0]['properties'] if p else {}
-    d['tempo'] = dict(estagio=est, avisos=av, hoje=pv.get('tx_hoje'), amanha=pv.get('tx_amanhã') or pv.get('tx_amanha'), ts=NOW.strftime('%d/%m/%Y %H:%M'))
+    d['tempo'] = dict(estagio=est, avisos=av, hoje=(pv.get('tx_hoje') or '').replace('pulalinha', '\n'), amanha=(pv.get('tx_amanhã') or pv.get('tx_amanha') or '').replace('pulalinha', '\n'), ts=NOW.strftime('%d/%m/%Y %H:%M'))
     return f"estágio {est['n'] if est else '?'}"
 
 @source('sirenes Niterói')
@@ -362,6 +362,24 @@ def leitura(d):
     d['wpp'] = (f"*MONITOR NITERÓI · {NOW:%d/%m/%Y} {G}*\n\n" + '\n'.join(f"*{a.upper()}* {t}" for a, t in L) +
                 "\n\n_Fontes: SMDCG Niterói (SVIDA), Waze/Prefeitura, CEMADEN, Alerta Rio, INMET, Open-Meteo._")
 
+def hosp_nat(d):
+    """Natureza jurídica (CNES) dos hospitais de Niterói: 1xxx público, 3xxx filantrópico (sem fins lucrativos), demais privado.
+    Guarda o resultado e só consulta os que faltam."""
+    H = [h for h in ((EST.get('hosp') or {}).get('h') or []) if h[5] == 'Niterói']
+    nat = dict(d.get('hosp_nat') or {}); novos = 0; amostra = None
+    for h in H:
+        c = str(h[0])
+        if c in nat: continue
+        try:
+            j = get(f'https://apidadosabertos.saude.gov.br/cnes/estabelecimentos/{int(h[0]):07d}', timeout=20).json()
+            amostra = amostra or {k: v for k, v in j.items() if re.search(r'natureza|esfera|gestao', k, re.I)}
+            cod = next((str(v) for k, v in j.items() if re.search(r'natureza_juridica', k, re.I) and re.match(r'^\d{3,4}', str(v or ''))), None)
+            if cod: nat[c] = 'pub' if cod.startswith('1') else 'fil' if cod.startswith('3') else 'priv'; novos += 1
+        except Exception as e: log('CNES', c, e)
+    if amostra: log('CNES campos:', amostra)
+    d['hosp_nat'] = nat
+    STATUS['natureza dos hospitais (CNES)'] = f'ok ({len(nat)} de {len(H)} classificados pelo CNES, {novos} novos)'
+
 HIST = os.path.join(ROOT, 'data')
 def historico(d, est):
     """Guarda no repositório (dados públicos): leituras dos pluviômetros da SMDCG e retrato do bloco de Niterói."""
@@ -396,6 +414,7 @@ def main():
         STATUS['monitor estadual'] = 'falhou: ' + str(e)[:100]; log('FAIL estadual', repr(e))
         EST = {k: v for k, v in prev.items() if k not in ('nit',)}
     for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, vizinhos): fn(d)
+    hosp_nat(d)
     try: leitura(d); STATUS['leitura automática'] = 'ok'
     except Exception as e: STATUS['leitura automática'] = 'falhou: ' + str(e)[:100]; log('FAIL leitura', repr(e))
     d['cfg'] = CFG; d['gerado_txt'] = NOW.strftime('%d/%m/%Y às %Hh%M')

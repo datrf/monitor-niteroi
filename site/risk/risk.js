@@ -168,17 +168,18 @@ function riskInit(){
   regLayer('sir', sg);
   // hospitais e pronto atendimento (CNES)
   map.createPane('hosp').style.zIndex = 456;
-  const hg = L.layerGroup(), ug = L.layerGroup();
+  const hg = L.layerGroup(), hp = L.layerGroup(), ug = L.layerGroup();
   ((D.hosp || {}).h || []).forEach(h => {
     const [c, nm, tp, la, lo, mu, ba, en, tel, h24, fl, cp] = h, upa = tp === 73;
     const lt = cp ? cp[0] : 0, uti = cp ? cp[2] : 0;
     const sz = upa ? 16 : lt >= 200 ? 22 : lt >= 50 ? 19 : 16;
+    const hc = !upa && window.hospNat && hospNat(h) !== 'pub' ? '#7048e8' : '#c92a2a';
     const ic = L.divIcon({className:'hmk', iconSize:[sz, sz], iconAnchor:[sz/2, sz/2],
       html: upa ? `<svg viewBox="0 0 16 16" width="${sz}" height="${sz}"><rect x="1" y="1" width="14" height="14" rx="3" fill="#e8590c" stroke="#fff" stroke-width="1.4"/><path d="M6.6 4h2.8v2.6H12v2.8H9.4V12H6.6V9.4H4V6.6h2.6z" fill="#fff"/></svg>`
-        : `<svg viewBox="0 0 16 16" width="${sz}" height="${sz}"><circle cx="8" cy="8" r="7" fill="${uti ? '#c92a2a' : '#fff'}" stroke="${uti ? '#fff' : '#c92a2a'}" stroke-width="1.5"/><path d="M6.8 3.8h2.4v3h3v2.4h-3v3H6.8v-3h-3V6.8h3z" fill="${uti ? '#fff' : '#c92a2a'}"/></svg>`});
-    L.marker([la, lo], {icon:ic, pane:'hosp'}).bindTooltip(hospTip(h), {className:'tt', direction:'top', offset:[0, -sz/2]}).addTo(upa ? ug : hg);
+        : `<svg viewBox="0 0 16 16" width="${sz}" height="${sz}"><circle cx="8" cy="8" r="7" fill="${uti ? hc : '#fff'}" stroke="${uti ? '#fff' : hc}" stroke-width="1.5"/><path d="M6.8 3.8h2.4v3h3v2.4h-3v3H6.8v-3h-3V6.8h3z" fill="${uti ? '#fff' : hc}"/></svg>`});
+    L.marker([la, lo], {icon:ic, pane:'hosp'}).bindTooltip(hospTip(h), {className:'tt', direction:'top', offset:[0, -sz/2]}).addTo(upa ? ug : (window.hospNat && hospNat(h) !== 'pub' ? hp : hg));
   });
-  regLayer('hosp', hg); regLayer('upa', ug);
+  regLayer('hosp', hg); if (LDEF.flatMap(g => g[1]).some(x => x[0] === 'hospp')) regLayer('hospp', hp); regLayer('upa', ug);
   map.on('click', riskClick);
   if (RTH[mode]) riskMode(mode);
 }
@@ -223,7 +224,8 @@ function hospCap(cp){
 function hospTip(h){
   const [c, nm, tp, la, lo, mu, ba, en, tel, h24, fl, cp] = h;
   const sv = [fl[0] === '1' ? 'centro cirúrgico' : '', fl[1] === '1' ? 'obstétrico' : '', fl[2] === '1' ? 'neonatal' : ''].filter(Boolean);
-  return `<b>${nm}</b><br>${HTP[tp] || ''} · ${mu}${ba ? ' · ' + ba : ''}` +
+  const nat = window.hospNat ? {pub:'público', priv:'privado', fil:'filantrópico'}[hospNat(h)] : '';
+  return `<b>${nm}</b><br>${HTP[tp] || ''}${nat ? ' · ' + nat : ''} · ${mu}${ba ? ' · ' + ba : ''}` +
     `<span class="sub">${hospCap(cp)}</span>` +
     `<span class="sub">${h24 ? 'Atendimento 24 h' : 'Sem plantão 24 h no CNES'}${fl[4] === '1' ? ' · atende SUS' : ''}${sv.length ? ' · ' + sv.join(', ') : ''}</span>` +
     `<span class="sub">${en}${tel ? ' · tel. ' + tel : ''} · CNES ${c}${h[12] ? ' · <i>posição aproximada (endereço não localizado)</i>' : ''}</span>`;
