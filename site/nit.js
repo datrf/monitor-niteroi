@@ -29,6 +29,18 @@ function nitInit(){
   map.createPane('nit').style.zIndex = 470; map.createPane('nitl').style.zIndex = 445; map.createPane('osm').style.zIndex = 315;
   regLayer('osm', L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {pane: 'osm', maxZoom: 19, opacity: .85, attribution: '© colaboradores do OpenStreetMap'}));
   L.control.attribution({prefix: false, position: 'bottomright'}).addTo(map);
+  // área de trabalho: Niterói e vizinhos de apoio; o resto fica fora do alcance do zoom
+  const AREA = ['Niterói', 'São Gonçalo', 'Maricá', 'Itaboraí', 'Rio de Janeiro'];
+  const B = L.geoJSON(D.mun.features.filter(f => AREA.includes(f.properties.n))).getBounds();
+  map.setMaxBounds(B.pad(.04)); map.options.maxBoundsViscosity = 1;
+  const fitMin = () => { const z = map.getBoundsZoom(B, false); map.setMinZoom(Math.floor(z * 4) / 4); };
+  fitMin(); map.on('resize', fitMin);
+  // vizinhos (e o restante do estado) em cinza; Niterói sem véu e com contorno forte
+  map.createPane('nitveil').style.zIndex = 318; map.createPane('nitedge').style.zIndex = 408;
+  L.geoJSON(D.mun.features.filter(f => f.properties.n !== 'Niterói'), {pane: 'nitveil', interactive: false,
+    style: f => ({stroke: false, fillColor: AREA.includes(f.properties.n) ? '#8a8f94' : '#5f6368', fillOpacity: AREA.includes(f.properties.n) ? .38 : .6})}).addTo(map);
+  L.geoJSON(D.mun.features.filter(f => f.properties.n === 'Niterói'), {pane: 'nitedge', interactive: false,
+    style: {color: '#0d2233', weight: 3, opacity: .9, fill: false}}).addTo(map);
   window.nPluL = L.layerGroup(); nDrawPlu(); regLayer('npl', nPluL);
   const gs = L.layerGroup();
   (N.sir || []).forEach(s => { if (s.la) nPin(s.la, s.lo, `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M9 2 16 15H2Z" fill="${nSirOn(s) ? '#c92a2a' : '#6b7f8e'}" stroke="#fff" stroke-width="1.5"/></svg>`)
