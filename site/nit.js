@@ -1,0 +1,168 @@
+// Camadas, indicadores e abas específicas de Niterói (visão de Defesa Civil).
+// Encaixa-se no painel estadual (index.html): usa regLayer, LY, map, openDetail etc.
+// Dados em D.nit, gerados por collector/collect.py.
+const NESC = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nbr = (x, k = 1) => x == null ? '—' : Number(x).toLocaleString('pt-BR', {minimumFractionDigits: 0, maximumFractionDigits: k});
+const NPER = [{l:'1 h', i:1, t:[1,5,25,50]}, {l:'4 h', i:2, t:[2,15,40,70]}, {l:'24 h', i:3, t:[5,30,60,90]}, {l:'96 h', i:4, t:[10,60,100,140]}, {l:'30 d', i:5, t:[50,150,250,400]}];
+const NCOL = ['#b9c3cb', '#7fb8e0', '#2a73ad', '#e0701f', '#c92a2a'];
+let nPer = 2; try { const v = localStorage.getItem('nit_npl_per'); if (v != null && +v >= 0 && +v < NPER.length) nPer = +v; } catch(e) {}
+const nCol = (v, P) => v == null ? '#a6a39b' : NCOL[P.t.reduce((a, t, k) => v >= t ? k + 1 : a, 0)];
+const nSirOn = s => s.st && !/desmob/i.test(s.st);
+function nEstCol(n){ n = (n || '').toUpperCase();
+  if (/M[ÁA]X|CRISE|EMERG/.test(n)) return '#c92a2a'; if (/ALERTA/.test(n)) return '#e0701f';
+  if (/ATEN|OBSERV|MOBILIZ/.test(n)) return '#d9a514'; if (/NORMAL|VIGIL/.test(n)) return '#2b8a57'; return '#6b7f8e'; }
+const WZC = {'alagamento':'#1971c2', 'via fechada':'#c92a2a', 'obstáculo':'#e0701f', 'acidente':'#7048e8'};
+
+window.NSW = {
+  osm:'<i class="sq" style="background:#e8e3d8;border:1px solid #b9b3a6"></i>',
+  npl:'<i class="dt" style="background:#2a73ad"></i>', nsr:'<span style="color:#6b7f8e;font-size:12px;line-height:1">▲</span>',
+  nap:'<i class="sq" style="background:#2b8a57">+</i>', nnd:'<i class="dt" style="background:#7048e8;width:8px;height:8px"></i>',
+  nwz:'<i class="dt" style="background:#1971c2"></i>', ntr:'<i class="ln" style="border-top:3px solid #e0701f"></i>',
+  nrv:'<i class="sq" style="background:#a6a39b"></i>', nmr:'<i class="sq" style="background:#0b7285">~</i>', npv:'<i class="sq" style="background:#0d2233">P</i>'
+};
+
+function nitGo(la, lo, z){ if (la == null || la === 'null') return; map.flyTo([+la, +lo], z || 16, {duration: .6}); }
+function nPin(la, lo, html, s){ return L.marker([la, lo], {pane: 'nit', icon: L.divIcon({className: '', html, iconSize: s || [18, 18], iconAnchor: [(s || [18, 18])[0] / 2, (s || [18, 18])[1] / 2]})}); }
+
+function nitInit(){
+  const N = D.nit; if (!N) return;
+  map.createPane('nit').style.zIndex = 470; map.createPane('nitl').style.zIndex = 445; map.createPane('osm').style.zIndex = 315;
+  regLayer('osm', L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {pane: 'osm', maxZoom: 19, subdomains: 'abcd', opacity: .9}));
+  window.nPluL = L.layerGroup(); nDrawPlu(); regLayer('npl', nPluL);
+  const gs = L.layerGroup();
+  (N.sir || []).forEach(s => { if (s.la) nPin(s.la, s.lo, `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M9 2 16 15H2Z" fill="${nSirOn(s) ? '#c92a2a' : '#6b7f8e'}" stroke="#fff" stroke-width="1.5"/></svg>`)
+    .bindTooltip(`<b>Sirene ${NESC(s.n)}</b> · Defesa Civil Niterói<br>${NESC(s.st || '?')}`, {className: 'tt', direction: 'top'}).addTo(gs); });
+  regLayer('nsr', gs);
+  const ga = L.layerGroup();
+  (N.apoio || []).forEach(a => nPin(a.la, a.lo, `<svg width="16" height="16"><rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="#2b8a57" stroke="#fff" stroke-width="1.5"/><path d="M8 4.5v7M4.5 8h7" stroke="#fff" stroke-width="2"/></svg>`, [16, 16])
+    .bindTooltip(`<b>Ponto de apoio</b><br>${NESC(a.n)}${a.e ? '<br>' + NESC(a.e) : ''}`, {className: 'tt', direction: 'top'}).addTo(ga));
+  regLayer('nap', ga);
+  const gn = L.layerGroup();
+  (N.nudec || []).forEach(n => L.circleMarker([n.la, n.lo], {pane: 'nit', radius: 4, color: '#fff', weight: 1, fillColor: '#7048e8', fillOpacity: .85})
+    .bindTooltip(`<b>NUDEC</b><br>${NESC(n.n)}`, {className: 'tt'}).addTo(gn));
+  regLayer('nnd', gn);
+  const gw = L.layerGroup();
+  (N.waze?.a || []).forEach(a => L.circleMarker([a.la, a.lo], {pane: 'nit', radius: (a.tp === 'alagamento' ? 8 : 5) - (a.rec ? 0 : 2), color: '#fff', weight: 1.5, fillColor: WZC[a.tp] || '#868e96', fillOpacity: a.rec ? .95 : .4})
+    .bindTooltip(`<b>Waze: ${NESC(a.tp)}</b>${a.rec ? '' : ' (relato antigo)'}<br>${NESC(a.rua || 'via sem nome')}${a.nit ? '' : ' · fora de Niterói'}<br>${NESC(a.sub || '')} · desde ${NESC(a.t || '?')}<br><span class="sub">relato de usuário, sem confirmação</span>`, {className: 'tt', direction: 'top'}).addTo(gw));
+  regLayer('nwz', gw);
+  const gt = L.layerGroup();
+  (N.waze?.t || []).forEach(t => { if (t.c) L.polyline(t.c, {pane: 'nitl', color: (t.lvl || 0) >= 4 ? '#c92a2a' : '#e0701f', weight: 4, opacity: .85})
+    .bindTooltip(`<b>${NESC(t.rua || 'Trecho')}</b><br>${t.vel != null ? 'Velocidade ' + nbr(t.vel, 0) + ' km/h' : ''}${t.atr != null ? ' · atraso ' + nbr(t.atr / 60, 0) + ' min' : ''}`, {className: 'tt', sticky: true}).addTo(gt); });
+  regLayer('ntr', gt);
+  const gr = L.layerGroup();
+  (N.pluv?.rios || []).forEach(r => { if (r.la) nPin(r.la, r.lo, `<svg width="14" height="14"><rect x="1" y="1" width="12" height="12" fill="${r.age > 180 ? '#a6a39b' : '#2a73ad'}" stroke="#fff"/></svg>`, [14, 14])
+    .bindTooltip(`<b>${NESC(r.n)}</b> · estação de nível SMDCG<br>${r.age > 180 ? 'Sem dado recente. Última leitura ' + NESC(r.t) : 'Leitura ' + NESC(r.t)}`, {className: 'tt', direction: 'top'}).addTo(gr); });
+  regLayer('nrv', gr);
+  const gm = L.layerGroup(), C = N.cfg || {};
+  (N.mar?.pts || []).forEach(m => nPin(m.la, m.lo, `<div style="background:${(m.ondmax || 0) >= (C.onda_ressaca || 2.5) ? '#c92a2a' : '#0b7285'};color:#fff;border-radius:4px;padding:2px 6px;font:700 11px Inter,sans-serif;white-space:nowrap">${nbr(m.ond)} → ${nbr(m.ondmax)} m</div>`, [80, 20])
+    .bindTooltip(`<b>${NESC(m.n)}</b> (previsão)<br>Ondas agora ${nbr(m.ond)} m · máx. ${nbr(m.ondmax)} m em ${NESC(m.ondt)}<br>Nível do mar com maré: agora ${nbr(m.nm_agora, 2)} m · máx. ${nbr(m.nm_max, 2)} m em ${NESC(m.nm_t)}`, {className: 'tt', direction: 'top'}).addTo(gm));
+  regLayer('nmr', gm);
+  const gp = L.layerGroup();
+  (N.prev?.pts || []).forEach(p => nPin(p.la, p.lo, `<div style="background:#0d2233;color:#fff;border-radius:4px;padding:2px 6px;font:600 11px Inter,sans-serif;white-space:nowrap">${nbr(p.p24, 0)} mm · ${p.gust} km/h</div>`, [96, 20])
+    .bindTooltip(`<b>${NESC(p.n)}</b> (previsão Open-Meteo)<br>Pico ${nbr(p.p4)} mm em 4 h a partir de ${NESC(p.p4t)}<br>24 h ${nbr(p.p24)} mm · 48 h ${nbr(p.p48)} mm<br>Rajada ${p.gust} km/h (${NESC(p.gt)}) · sensação ${nbr(p.hi, 0)} °C`, {className: 'tt', direction: 'top'}).addTo(gp));
+  regLayer('npv', gp);
+}
+function nDrawPlu(){
+  const N = D.nit, P = NPER[nPer]; nPluL.clearLayers();
+  (N.pluv?.st || []).forEach(s => { if (!s.la) return;
+    const v = s.age > 60 ? null : s.v[P.i];
+    L.circleMarker([s.la, s.lo], {pane: 'nit', radius: 8, color: '#fff', weight: 1.5, fillColor: nCol(v, P), fillOpacity: .95})
+      .bindTooltip(`<b>${NESC(s.n)}</b> · Defesa Civil Niterói<br>Leitura ${NESC(s.t)}${s.age > 60 ? ' <b>(sem dado recente)</b>' : ''}<table class="ptt"><tr><td>1 h</td><td>4 h</td><td>24 h</td><td>96 h</td><td>30 d</td></tr><tr>${[1,2,3,4,5].map(i => `<td><b>${nbr(s.v[i])}</b></td>`).join('')}</tr></table><span class="sub">mm</span>`, {className: 'tt', direction: 'top'})
+      .addTo(nPluL);
+    if (v) L.marker([s.la, s.lo], {pane: 'nit', interactive: false, icon: L.divIcon({className: 'nvl', iconSize: [0, 0], html: `<span>${nbr(v)}</span>`})}).addTo(nPluL);
+  });
+}
+function nSetPer(k){ nPer = k; try { localStorage.setItem('nit_npl_per', k); } catch(e) {} nDrawPlu(); nPerScale(); renderNit(); document.querySelectorAll('[data-np]').forEach(x => x.classList.toggle('on', +x.dataset.np === k)); }
+function nPerScale(){ const el = document.getElementById('nscale'); if (!el) return; const P = NPER[nPer];
+  el.innerHTML = NCOL.map((c, k) => `<span><i style="background:${c}"></i>${k === 0 ? '< ' + P.t[0] : k === 4 ? '≥ ' + P.t[3] : P.t[k - 1] + '–' + P.t[k]}</span>`).join('') + '<span class="u">mm</span>'; }
+function nitLayerPanel(){
+  const lab = document.querySelector('.lyr input[data-id=npl]')?.closest('label'); if (!lab) return;
+  lab.insertAdjacentHTML('afterend', `<div class="pper">${NPER.map((x, i) => `<button data-np="${i}" class="${i === nPer ? 'on' : ''}">${x.l}</button>`).join('')}</div><div class="pscale" id="nscale"></div>`);
+  document.querySelectorAll('[data-np]').forEach(b => b.onclick = () => nSetPer(+b.dataset.np)); nPerScale();
+}
+
+function nitKpis(){
+  const N = D.nit; if (!N) return;
+  const k = N.kpi || {}, e = N.tempo?.estagio || {}, C = N.cfg || {};
+  const it = [[`<span style="background:${nEstCol(e.n)};color:#fff;padding:0 7px;border-radius:3px">${NESC(e.n || '?')}</span>`, 'Estágio'],
+    [k.h1 ? nbr(k.h1[1]) : '—', 'mm em 1 h'], [k.h24 ? nbr(k.h24[1]) : '—', 'mm em 24 h'], [k.h96 ? nbr(k.h96[1]) : '—', 'mm em 96 h'],
+    [k.sir ?? '—', 'Sirenes tocando'], [k.alag ?? '—', `Alagam. Waze ${C.waze_recente_h || 3} h`],
+    [k.onda != null ? nbr(k.onda) + ' m' : '—', 'Onda máx.']];
+  $('kpis').insertAdjacentHTML('afterbegin', `<div class="kgrp" style="margin-left:auto"><div class="kh">Niterói · Defesa Civil</div><div class="kr">${it.map(([v, l]) =>
+    `<div class="kpi"><div class="v num">${v}</div><div class="l">${l}</div></div>`).join('')}</div></div>`);
+  const g = document.querySelectorAll('#kpis > .kgrp'); if (g[1]) g[1].style.marginLeft = '0';
+}
+
+// ---------------------------------------------------------------- abas
+function nRowGo(sel){ document.querySelectorAll(sel).forEach(r => r.onclick = () => nitGo(r.dataset.la, r.dataset.lo, +r.dataset.z || 16)); }
+function renderNit(){
+  const N = D.nit; if (!N) return;
+  const t = N.tempo || {}, e = t.estagio || {}, P = NPER[nPer];
+  const av = (t.avisos || []).filter(a => a.tit || a.desc);
+  const st = [...(N.pluv?.st || [])].sort((a, b) => (b.age > 60 ? -1 : b.v[P.i] ?? -1) - (a.age > 60 ? -1 : a.v[P.i] ?? -1));
+  $('v-nit').innerHTML = `<div class="blk"><div class="rcard" style="border-left-color:${nEstCol(e.n)}"><div class="h"><span>Estágio operacional de Niterói</span><span class="rb" style="background:${nEstCol(e.n)}">${NESC(e.n || '?')}</span></div><div class="note">Definido pela Secretaria Municipal de Defesa Civil e Geotecnia (${NESC(e.t || '')}).</div></div></div>
+    <div class="blk"><h3>Leitura da situação · ${NESC(N.gerado_txt || '')}</h3><ul style="margin:0;padding-left:18px">${(N.leitura || []).map(([a, b]) => `<li style="margin:3px 0"><b>${NESC(a)}</b> ${NESC(b)}</li>`).join('')}</ul>
+      <div style="margin-top:8px"><button class="btn2" id="nCp">Copiar boletim de Niterói (WhatsApp)</button> <span class="note" id="nCpm"></span></div></div>
+    <div class="blk"><h3>Avisos da Defesa Civil de Niterói</h3>${av.length ? av.map(a => `<p style="margin:4px 0"><b>${NESC(a.tit)}</b>${a.nivel ? ` · ${NESC(a.tit2 || '')}: ${NESC(a.nivel)}` : ''}<br><span class="note">${NESC(a.desc)}</span></p>`).join('') : '<p class="note">Sem aviso publicado.</p>'}</div>
+    <div class="blk"><h3>Previsão da meteorologia da SMDCG</h3><p><b>Hoje.</b> ${NESC(t.hoje || '—')}</p><p style="margin-top:4px"><b>Amanhã.</b> ${NESC(t.amanha || '—')}</p></div>
+    <div class="blk"><h3>Estações acima das referências</h3>${(N.crit || []).length ? N.crit.map(c => `<p><b>${NESC(c.n)}</b>: ${NESC(c.c.join(', '))}</p>`).join('') : '<p class="note">Nenhuma.</p>'}
+      <p class="note" style="margin-top:4px">Referências provisórias: ${N.cfg?.h1_alto} mm/1 h, ${N.cfg?.h24_alto} mm/24 h, ${N.cfg?.h96_alto} mm/96 h. Ajustar ao protocolo de sirenes da SMDCG.</p></div>
+    <div class="secth">Pluviômetros da Defesa Civil de Niterói · leitura ${NESC(N.pluv?.ts || '')} · ordenado por ${P.l}</div>
+    <table><thead><tr><th>Estação</th>${NPER.map((x, i) => `<th class="r" style="cursor:pointer" data-np="${i}">${x.l}${i === nPer ? ' ▾' : ''}</th>`).join('')}</tr></thead><tbody>
+    ${st.map(s => `<tr class="row" data-la="${s.la}" data-lo="${s.lo}" data-z="15"${s.age > 60 ? ' style="opacity:.5"' : ''}><td><span class="sd" style="background:${s.age > 60 ? '#a6a39b' : nCol(s.v[P.i], P)}"></span><span class="sn">${NESC(s.n)}</span>${s.age > 60 ? `<div class="sr">sem dado desde ${NESC(s.t)}</div>` : ''}</td>${NPER.map(x => `<td class="r num">${nbr(s.v[x.i])}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="blk"><h3>Estações de nível de rio e canal (SMDCG)</h3>${(N.pluv?.rios || []).map(r => `<p>${NESC(r.n)} <span class="note">${r.age > 180 ? 'sem dado recente, última leitura ' + NESC(r.t) : 'leitura ' + NESC(r.t)}</span></p>`).join('') || '<p class="note">Nenhuma.</p>'}</div>`;
+  $('nCp').onclick = () => navigator.clipboard.writeText(N.wpp || '').then(() => $('nCpm').textContent = 'Copiado.', () => $('nCpm').textContent = 'Não foi possível copiar.');
+  $('v-nit').querySelectorAll('th[data-np]').forEach(th => th.onclick = () => nSetPer(+th.dataset.np));
+  nRowGo('#v-nit tr.row');
+}
+function renderNitSir(){
+  const N = D.nit, S = N.sir || [], on = S.filter(nSirOn), A = N.apoio || [];
+  $('v-nsa').innerHTML = `<div class="blk"><h3>Sirenes de Niterói · ${S.length}</h3>${on.length ? `<p><b style="color:#c92a2a">${on.length} fora de "desmobilizada":</b> ${on.map(s => NESC(s.n) + ' (' + NESC(s.st) + ')').join(', ')}</p>` : '<p>Todas desmobilizadas.</p>'}</div>
+    <table><thead><tr><th>Sirene</th><th>Situação</th></tr></thead><tbody>${S.map(s => `<tr class="row" data-la="${s.la}" data-lo="${s.lo}"><td><span class="sn">${NESC(s.n)}</span></td><td><span class="rb" style="background:${nSirOn(s) ? '#c92a2a' : '#6b7f8e'}">${NESC(s.st || '?')}</span></td></tr>`).join('')}</tbody></table>
+    <div class="secth">Pontos de apoio · ${A.length}</div><div class="search"><input type="search" id="nqa" placeholder="Buscar ponto de apoio ou rua" autocomplete="off"></div><div id="nla"></div>
+    <div class="blk"><h3>NUDECs · ${(N.nudec || []).length}</h3><p class="note">Núcleos Comunitários de Defesa Civil (camada pública da SMDCG). Ligue "NUDECs" nas camadas.</p></div>`;
+  const list = q => { const n = x => String(x || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase(); q = n(q);
+    $('nla').innerHTML = A.filter(a => !q || n(a.n + ' ' + (a.e || '')).includes(q)).map(a => `<div class="mini" data-la="${a.la}" data-lo="${a.lo}"><span class="sd" style="background:#2b8a57"></span><div><b>${NESC(a.n)}</b><div class="sr">${NESC(a.e || '')}</div></div></div>`).join('') || '<p class="note" style="padding:0 16px">Nada encontrado.</p>';
+    nRowGo('#nla .mini'); };
+  list(''); $('nqa').oninput = e => list(e.target.value);
+  nRowGo('#v-nsa tr.row');
+  document.querySelector('#v-nsa').addEventListener('click', () => { if (!LY.nap.on) setLayer('nap', true); }, {once: true});
+}
+function renderNitTra(){
+  const N = D.nit, A = N.waze?.a || [], T = N.waze?.t || [], RH = N.cfg?.waze_recente_h || 3;
+  const ord = ['alagamento', 'via fechada', 'obstáculo', 'acidente'];
+  const item = a => `<div class="mini" data-la="${a.la}" data-lo="${a.lo}"${a.rec ? '' : ' style="opacity:.6"'}><span class="sd" style="background:${WZC[a.tp]}"></span><div><b>${NESC(a.rua || 'Via sem nome')}</b>${a.nit ? '' : ' <span class="rb" style="background:#6b7f8e">fora de Niterói</span>'}<div class="sr">${NESC(a.sub || '')} · desde ${NESC(a.t || '?')}</div></div></div>`;
+  const grp = (X, tit) => `<div class="blk"><h3>${tit}</h3>` + (X.length ? ord.map(k => { const x = X.filter(a => a.tp === k); return x.length ? `<p style="margin:8px 0 2px"><b>${k}</b> · ${x.length}</p>` + x.map(item).join('') : ''; }).join('') : '<p class="note">Nenhum.</p>') + '</div>';
+  $('v-ntr').innerHTML = grp(A.filter(a => a.rec), `Alertas do Waze · últimas ${RH} h`) + grp(A.filter(a => !a.rec), `Ainda abertos no Waze · de ${RH} a 24 h atrás`) +
+    `<div class="blk"><h3>Trânsito lento ou parado · ${T.length} trecho(s)</h3><p class="note">Ligue "Trânsito lento (Waze)" nas camadas. Relatos de usuários do Waze, publicados pela Prefeitura, sem confirmação; um alerta antigo pode continuar aberto depois que a água baixou. Buracos e perigos genéricos são omitidos.</p></div>`;
+  nRowGo('#v-ntr .mini');
+}
+function renderNitMar(){
+  const N = D.nit, M = N.mar?.pts || [], P = N.prev?.pts || [], C = N.cfg || {};
+  const dir = g => ['N','NE','L','SE','S','SO','O','NO'][Math.round((g || 0) / 45) % 8];
+  $('v-nmr').innerHTML = `<div class="blk"><h3>Mar e ressaca · próximas 48 h</h3>` + M.map(m => `<div class="rcard" style="border-left-color:${(m.ondmax || 0) >= C.onda_ressaca ? '#c92a2a' : '#0b7285'}"><div class="h"><span>${NESC(m.n)}</span><span class="num">${nbr(m.ondmax)} m</span></div>
+      <div class="note">Ondas agora ${nbr(m.ond)} m de ${dir(m.dir)}, período ${nbr(m.per, 0)} s; máximo ${nbr(m.ondmax)} m em ${NESC(m.ondt)}. Nível do mar com maré: agora ${nbr(m.nm_agora, 2)} m, máximo ${nbr(m.nm_max, 2)} m em ${NESC(m.nm_t)}.</div></div>`).join('') +
+    `<p class="note">${NESC(N.mar?.fonte || '')}. Referência de ressaca: ondas a partir de ${nbr(C.onda_ressaca)} m.</p></div>
+    <div class="secth">Chuva, vento e calor previstos por região de Niterói · 48 h</div>
+    <table><thead><tr><th>Região</th><th class="r">Pico 4 h</th><th class="r">24 h</th><th class="r">Rajada</th><th class="r">Sensação</th></tr></thead><tbody>` +
+    P.map(p => `<tr class="row" data-la="${p.la}" data-lo="${p.lo}" data-z="13"><td><span class="sn">${NESC(p.n)}</span><div class="sr">pico ${NESC(p.p4t)} · rajada ${NESC(p.gt)}</div></td><td class="r num">${nbr(p.p4)}</td><td class="r num">${nbr(p.p24)}</td>
+      <td class="r num"${p.gust >= 60 ? ' style="color:#c92a2a;font-weight:700"' : ''}>${p.gust}</td><td class="r num"${p.hi >= 41 ? ' style="color:#c92a2a;font-weight:700"' : ''}>${nbr(p.hi, 0)} °C</td></tr>`).join('') + '</tbody></table>' +
+    `<div class="note" style="padding:10px 16px">mm de chuva; rajada em km/h (60 a 100 km/h é a faixa laranja do INMET); sensação térmica pelo índice de calor NOAA. ${NESC(N.prev?.fonte || '')}. As abas Calor e Vento trazem a visão estadual.</div>`;
+  nRowGo('#v-nmr tr.row');
+}
+function renderNitViz(){
+  const N = D.nit, V = N.viz?.m || {}, O = N.viz?.obm || [];
+  const hm = m => m == null ? '—' : m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min';
+  const rbx = c => RISK[c] ? `<span class="rb" style="background:${RISK[c].c}">${RISK[c].t}</span>` : '—';
+  $('v-nvz').innerHTML = `<div class="secth">Niterói e municípios de apoio · monitor estadual de ${NESC(N.viz?.ts || '')}</div>` +
+    Object.entries(V).map(([m, v]) => `<div class="blk" style="cursor:pointer" data-m="${NESC(m)}"><h3 style="color:var(--ink);font-size:12.5px;text-transform:none;letter-spacing:0">${NESC(m)}</h3>
+      <p class="num">${v.n} pluviômetro(s) CEMADEN/Alerta Rio ativos · 1 h: ${v.max1 ? nbr(v.max1[1]) + ' mm' : '—'} · 24 h: ${v.max24 ? nbr(v.max24[1]) + ' mm' : '—'} · 96 h: ${v.max96 ? nbr(v.max96[1]) + ' mm' : '—'}</p>
+      <p class="note">Risco CEMADEN-RJ: hidrológico ${rbx(v.hid)} deslizamento ${rbx(v.geo)} · sirenes estaduais: ${v.sir.length ? v.sir.filter(s => s.st === 'tocando').length + ' tocando de ' + v.sir.length : 'nenhuma'}${v.av.length ? ' · INMET: ' + v.av.map(a => NESC(a.tipo) + ' (' + NESC(a.cor) + ')').join(', ') : ''}</p></div>`).join('') +
+    `<div class="secth">Quartéis do CBMERJ na área · tempo por estrada até o 3º GBM</div><table><thead><tr><th>Unidade</th><th>Situação</th><th class="r">até 3º GBM</th></tr></thead><tbody>` +
+    [...O].sort((a, b) => (a.t3 ?? 999) - (b.t3 ?? 999)).map(u => `<tr class="row" data-c="${NESC(u.c)}"><td><span class="sn">${NESC(u.d)}</span><div class="sr">${NESC(u.m)} · ${NESC(u.cba)}${u.grd ? ' · GRD' : ''}${u.esp ? ' · especializada' : ''}</div></td>
+      <td>${u.nv ? `<span class="rb" style="background:${u.nv > 1 ? '#c92a2a' : '#e0701f'}">alerta ${u.nv}</span>` : u.w ? '<span class="rb" style="background:#d4a514">observar</span>' : '<span class="rb" style="background:#2b8a57">sem alerta</span>'}</td><td class="r num">${hm(u.t3)}</td></tr>`).join('') + '</tbody></table>' +
+    `<div class="note" style="padding:10px 16px">Tempo de deslocamento da matriz de rotas do monitor estadual (só unidades com GRD). Clique no quartel para ver o detalhe estadual (alerta, GRD sugerida). Unidades especializadas só com ordem superior.</div>`;
+  $('v-nvz').querySelectorAll('tr.row[data-c]').forEach(r => r.onclick = () => showObm(r.dataset.c));
+  $('v-nvz').querySelectorAll('[data-m]').forEach(b => b.onclick = () => showMun(b.dataset.m, true));
+}
+function nitRender(){ if (!D.nit) return; renderNit(); renderNitSir(); renderNitTra(); renderNitMar(); renderNitViz(); }

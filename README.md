@@ -1,6 +1,9 @@
 # Monitor de eventos climáticos · Niterói
 
 Painel público com visão de Defesa Civil para Niterói e os municípios que podem apoiar (São Gonçalo, Maricá, Itaboraí e Rio de Janeiro).
+Usa o mesmo layout e todas as camadas e funções do monitor estadual (o `site/` é uma cópia do estadual), com o mapa centrado em Niterói
+e um módulo próprio (`site/nit.js`) com as camadas e abas de Niterói. Ao atualizar o estadual, copie `index.html`, `risk/` e `vel/`
+e reaplique os ganchos marcados com `nit` no `index.html`.
 
 **Niterói** (serviços públicos ArcGIS da Prefeitura): pluviômetros da SMDCG (1 h, 4 h, 24 h, 96 h, 30 dias), estágio operacional,
 avisos e previsão da meteorologia da SMDCG, sirenes, pontos de apoio, NUDECs e alertas e trânsito do Waze.

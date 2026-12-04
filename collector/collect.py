@@ -84,13 +84,15 @@ def ms(v):
     try: return dt.datetime.fromtimestamp(int(v) / 1000, TZ).replace(tzinfo=None)
     except Exception: return None
 
-def load_base():
+def load_prev():
+    """Último data.json publicado deste painel (base para manter o último dado bom)."""
     if LIVE_URL:
         try:
             d = get(LIVE_URL + '?t=' + str(int(time.time()))).json()
-            if 'pluv' in d: log('base: data.json publicado'); return d
+            if 'nit' in d: log('base: data.json publicado'); return d
         except Exception as e: log('base publicada indisponível:', e)
-    return {'pluv': {'st': [], 'rios': []}, 'sir': [], 'apoio': [], 'nudec': [], 'waze': {'a': [], 't': []}, 'viz': {}, 'mar': {}, 'tempo': {}}
+    return {}
+EST = {}   # data.json do monitor estadual (todas as camadas estaduais)
 
 # ------------------------------------------------------------------ Niterói (SVIDA / SMDCG)
 SV = 'Grouplayer_SVIDA_SMDCG_view'
@@ -269,7 +271,8 @@ def hav(a, b, c, e):
 NIT = (-22.905, -43.08)
 @source('vizinhos (monitor estadual)')
 def vizinhos(d):
-    E = get(STATE_URL + '?t=' + str(int(time.time()))).json()
+    E = EST
+    if not E.get('plu'): raise RuntimeError('monitor estadual indisponível nesta rodada')
     ST = E.get('plu', {}).get('st', [])
     cem = [dict(n=s[1], m=s[2], la=s[4], lo=s[5], org='CEMADEN' if s[6] != 'R' else 'Alerta Rio', v=s[7:15], t=s[15], age=s[16])
            for s in ST if s[2] in AREA and s[4] is not None and (s[2] != 'Rio de Janeiro' or hav(s[4], s[5], *NIT) <= 25)]
@@ -362,14 +365,33 @@ def leitura(d):
                 "\n\n_Fontes: SMDCG Niterói (SVIDA), Waze/Prefeitura, CEMADEN, Alerta Rio, INMET, Open-Meteo._")
 
 def main():
-    d = load_base()
+    global EST
+    prev = load_prev()
+    d = prev.get('nit') or {'pluv': {'st': [], 'rios': []}, 'sir': [], 'apoio': [], 'nudec': [], 'waze': {'a': [], 't': []}, 'viz': {}, 'mar': {}, 'tempo': {}}
+    try:
+        EST = get(STATE_URL + '?t=' + str(int(time.time()))).json()
+        if 'plu' not in EST or 'mun' not in EST: raise RuntimeError('formato inesperado')
+        STATUS['monitor estadual'] = 'ok (' + str(EST.get('gerado_txt', '')).replace('/2026 às', '') + ')'
+    except Exception as e:
+        STATUS['monitor estadual'] = 'falhou: ' + str(e)[:100]; log('FAIL estadual', repr(e))
+        EST = {k: v for k, v in prev.items() if k not in ('nit',)}
     for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, vizinhos): fn(d)
     try: leitura(d); STATUS['leitura automática'] = 'ok'
     except Exception as e: STATUS['leitura automática'] = 'falhou: ' + str(e)[:100]; log('FAIL leitura', repr(e))
-    d['mun'] = json.load(open(os.path.join(STATIC, 'mun.json'))); d['cfg'] = CFG
-    d['gerado'] = NOW.strftime('%Y-%m-%dT%H:%M:00-03:00'); d['gerado_txt'] = NOW.strftime('%d/%m/%Y às %Hh%M'); d['fontes'] = STATUS
+    d['cfg'] = CFG; d['gerado_txt'] = NOW.strftime('%d/%m/%Y às %Hh%M')
+    if not EST: sys.exit('sem dados do monitor estadual nem versão anterior')
+    out = dict(EST)
+    est_f = {('estadual · ' + k): v for k, v in (EST.get('fontes') or {}).items()}
+    out['fontes'] = {**STATUS, **est_f}
+    out['nit'] = d
+    out['gerado'] = NOW.strftime('%Y-%m-%dT%H:%M:00-03:00'); out['gerado_txt'] = NOW.strftime('%d/%m/%Y às %Hh%M')
+    G = hhmm(NOW); falhas = [k for k, v in out['fontes'].items() if not str(v).startswith('ok')]
+    out['lastupd'] = (f'<b>Última atualização automática: {NOW:%d/%m/%Y} às {G}.</b> <span class="src">Coleta a cada 15 minutos. ' +
+                      ' · '.join(f'{k}: {v}' for k, v in out['fontes'].items()) + ('. <b>Fontes com falha mantêm o último dado obtido.</b>' if falhas else '') + '</span>')
+    est = (d.get('tempo') or {}).get('estagio') or {}
+    out['stamp'] = f"<b>{NOW:%d/%m/%Y} · {G}</b><br>Niterói em estágio de {str(est.get('n', '?')).lower()}<br>{EST.get('stamp', '').split('<br>')[-1] if EST.get('stamp') else ''}"
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump(d, open(OUT, 'w'), ensure_ascii=False, separators=(',', ':'))
+    json.dump(out, open(OUT, 'w'), ensure_ascii=False, separators=(',', ':'))
     log('gravado', OUT, os.path.getsize(OUT), 'bytes'); log(json.dumps(STATUS, ensure_ascii=False, indent=1))
     if sum(1 for v in STATUS.values() if v.startswith('ok')) < 3: sys.exit('menos de 3 fontes funcionaram')
 
