@@ -492,7 +492,7 @@ table.ht{width:100%;table-layout:fixed}table.ht td,table.ht th{padding:6px 8px;w
 <script src="vel/leaflet-velocity.min.js"></script>
 <script src="risk/risk.js?v=2"></script>
 <script src="risk/tools.js"></script>
-<script src="nit.js?v=6"></script>
+<script src="nit.js?v=7"></script>
 <script>
 // No celular, o conteúdo das dicas (tooltips) vira um cartão fixo ao tocar.
 (function(){
@@ -1305,9 +1305,9 @@ function luInit(){
   const st = (nk ? (bad.length ? `<span class="bad">${nk - bad.length} de ${nk} fontes ok</span> · falha: ${bad.join(', ')}` : `<span class="ok">todas as ${nk} fontes ok</span>`) : '')
     + (blq.length ? ` · <span title="O site do Alerta Rio recusa acesso de servidores fora do Brasil. A capital segue coberta pelos pluviômetros do CEMADEN.">Alerta Rio sem acesso pelo servidor</span>` : '');
   el.innerHTML = `<span class="lus"><b>Atualizado ${hora}</b>${st ? ' · ' + st : ''}</span><span class="lut">detalhes ▾</span><div class="lud">${D.lastupd}</div>`;
-  const set = v => { el.classList.toggle('open', v); el.querySelector('.lut').textContent = v ? 'recolher ▴' : 'detalhes ▾'; try { localStorage.setItem('mec_lu_open', v ? '1' : '0'); } catch(e) {}
+  const set = v => { el.classList.toggle('open', v); el.querySelector('.lut').textContent = v ? 'recolher ▴' : 'detalhes ▾'; try { localStorage.setItem('nit_lu_open', v ? '1' : '0'); } catch(e) {}
     setTimeout(() => map && map.invalidateSize(), 50); };
-  let v0 = false; try { v0 = localStorage.getItem('mec_lu_open') === '1'; } catch(e) {}
+  let v0 = false; try { v0 = localStorage.getItem('nit_lu_open') === '1'; } catch(e) {}
   set(v0);
   el.onclick = e => { if (e.target.closest('a')) return; set(!el.classList.contains('open')); };
 }
@@ -1482,18 +1482,19 @@ function tapInit(){
 let CHG = {st:{}, mu:{}};
 const chgTag = d => d ? `<span class="chg ${d > 0 ? 'w' : 'bt'}">${d > 0 ? '▲' : '▼'}</span>` : '';
 function chgSnap(){
-  const P = D.mun.features.map(f => f.properties);
+  const P = D.mun.features.map(f => f.properties).filter(p => window.NIT_ONLY === false || p.n === 'Niterói');
   return {g:D.gerado, h:(D.gerado_txt || '').replace(/^(\d\d\/\d\d)\/\d{4} às /, '$1 '),
     st:Object.fromEntries(D.stations.map(s => [s.code, s.status])),
     mh:Object.fromEntries(P.map(p => [p.n, p.hid])), mg:Object.fromEntries(P.map(p => [p.n, p.geo])),
     ob:Object.fromEntries((D.obm ? D.obm.u : []).filter(u => u.nv).map(u => [u.c, u.nv])),
-    av:(D.inmet || []).map(a => a.id)};
+    av:(D.inmet || []).map(a => a.id), es:D.nit?.tempo?.estagio?.n || null, si:(D.nit?.sir || []).filter(x => x.st && !/desmob/i.test(x.st)).map(x => x.n),
+    cr:(D.nit?.crit || []).map(c => c.n)};
 }
 function chgInit(){
   const bar = $('chgBar'), cur = chgSnap();
-  let prev = null; try { prev = JSON.parse(localStorage.getItem('mec_visto') || 'null'); } catch(e) {}
-  const save = () => { try { localStorage.setItem('mec_visto', JSON.stringify(cur)); } catch(e) {} };
-  if (!prev || !prev.st) { save(); return; }
+  let prev = null; try { prev = JSON.parse(localStorage.getItem('nit_visto') || 'null'); } catch(e) {}
+  const save = () => { try { localStorage.setItem('nit_visto', JSON.stringify(cur)); } catch(e) {} };
+  if (!prev || !prev.st || !('es' in prev)) { save(); return; }
   if (prev.g === cur.g) return;
   const it = [], SN = {atencao:'atenção', alerta:'alerta', inundacao:'inundação', normal:'normal', semcota:'sem cota', semdado:'sem dados'};
   for (const s of D.stations) {
@@ -1514,6 +1515,11 @@ function chgInit(){
     const a = prev.ob[u.c] || 0, b = cur.ob[u.c] || 0; if (a === b) continue;
     it.push({d:b > a ? 1 : -1, w:40 + b, t:`Quartel <b>${u.d}</b> (${u.cba}): ${ON[a]} → <b>${ON[b]}</b>`, f:() => { showObm(u.c); if (isMob()) tapCard(obmTip(u)); }});
   }
+  if (prev.es && cur.es && prev.es !== cur.es) { const E = ['NORMAL','VIGILÂNCIA','OBSERVAÇÃO','ATENÇÃO','ALERTA','ALERTA MÁXIMO','CRISE'], ra = E.indexOf(prev.es), rb = E.indexOf(cur.es);
+    it.push({d: rb >= ra ? 1 : -1, w:60, t:`Niterói · estágio operacional: ${prev.es.toLowerCase()} → <b>${cur.es.toLowerCase()}</b>`, f:null}); }
+  for (const n of cur.si || []) if (!(prev.si || []).includes(n)) it.push({d:1, w:58, t:`Sirene <b>${n}</b> acionada`, f:null});
+  for (const n of prev.si || []) if (!(cur.si || []).includes(n)) it.push({d:-1, w:30, t:`Sirene <b>${n}</b> desmobilizada`, f:null});
+  for (const n of cur.cr || []) if (!(prev.cr || []).includes(n)) it.push({d:1, w:50, t:`Pluviômetro <b>${n}</b> passou da referência de chuva`, f:null});
   for (const a of (D.inmet || [])) if (!prev.av.includes(a.id))
     it.push({d:0, w:45, t:`Novo aviso INMET · <b>${a.tipo}</b> · ${a.sev} (${a.ini} a ${a.fim})`, f:null});
   if (!it.length) { save(); return; }

@@ -379,7 +379,19 @@ def main():
     d['cfg'] = CFG; d['gerado_txt'] = NOW.strftime('%d/%m/%Y às %Hh%M')
     if not EST: sys.exit('sem dados do monitor estadual nem versão anterior')
     out = dict(EST)
-    est_f = {('estadual · ' + k): v for k, v in (EST.get('fontes') or {}).items()}
+    # só as fontes estaduais que dizem respeito a Niterói (Alerta Rio e rios ANA ficam de fora)
+    est_f = {('estadual · ' + k): v for k, v in (EST.get('fontes') or {}).items() if not re.search(r'Alerta Rio|rios ANA', k)}
+    # avisos do INMET: só os que incluem Niterói
+    try:
+        j = get('https://apiprevmet3.inmet.gov.br/avisos/ativos').json()
+        ids = {a['id'] for a in (j.get('hoje') or []) + (j.get('futuro') or []) if 'Niterói - RJ' in (a.get('municipios') or '')}
+        EST['inmet'] = [a for a in (EST.get('inmet') or []) if a.get('id') in ids]
+        STATUS['avisos INMET para Niterói'] = f'ok ({len(EST["inmet"])} aviso(s))'
+    except Exception as e:
+        EST['inmet'] = []; STATUS['avisos INMET para Niterói'] = 'falhou: ' + str(e)[:100]
+    for k in ('inmet_calor', 'inmet_vento'): EST[k] = [a for a in (EST.get(k) or []) if 'Niterói' in a.get('ms', [])]
+    v = [a for a in EST['inmet'] if 'EM VIGOR' in str(a.get('sev'))]
+    EST['inmet_txt'] = ('Em vigor para Niterói: ' + '; '.join(f"{a['tipo']} ({a['sev'].split(' ·')[0]}) até {a['fim']}" for a in v) + '.') if v else 'Nenhum aviso do INMET em vigor para Niterói agora.'
     out['fontes'] = {**STATUS, **est_f}
     out['nit'] = d
     out['gerado'] = NOW.strftime('%Y-%m-%dT%H:%M:00-03:00'); out['gerado_txt'] = NOW.strftime('%d/%m/%Y às %Hh%M')
