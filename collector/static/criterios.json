@@ -1,0 +1,11 @@
+{
+  "_nota": "Referências usadas pelo painel para destacar estações. São provisórias: ajustar aos gatilhos do protocolo de sirenes da SMDCG Niterói (1 h, 24 h, 96 h e 30 dias) quando disponíveis.",
+  "h1_alto": 25,
+  "_h1": "Limite de chuva forte (mais de 25 mm/h) na classificação de intensidade do Alerta Rio.",
+  "h24_alto": 90,
+  "_h24": "Acumulado acima de 90 mm em 24 h apontado como de alto risco em Niterói por estudo de regionalização de índices pluviométricos (UFJF).",
+  "h96_alto": 140,
+  "_h96": "Provisório, sem fonte oficial: confirmar com a SMDCG.",
+  "onda_ressaca": 2.5,
+  "_onda": "Altura de onda a partir da qual a Marinha costuma emitir aviso de ressaca."
+}

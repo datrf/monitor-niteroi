@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor Niterói · Defesa Civil</title>
+<link rel="stylesheet" href="leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sala de situação, sóbrio e operacional. IDEA: quadro de comando da Defesa Civil. PICTURE: o mapa de Niterói com a rede de pluviômetros.
+   COLOUR: azul-noite institucional, cor só para risco (verde, amarelo, laranja, vermelho). TYPE: Inter. LAYOUT: barra de status, painel lateral com abas, mapa. */
+:root{--bg:#f2f4f6;--panel:#fff;--ink:#14202b;--muted:#5b6874;--faint:#8a95a0;--line:#e1e5e9;--hover:#f5f7f9;--top:#0d2233;--topInk:#f1f5f8;--topMuted:#9fb2c4;
+--ok:#2b8a57;--att:#d9a514;--alr:#e0701f;--crit:#c92a2a;--blue:#2a73ad;--nd:#a6a39b}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1418;--panel:#151c22;--ink:#e3e9ee;--muted:#9aa7b1;--faint:#6f7c86;--line:#27313a;--hover:#1b242b;--top:#09171f;--blue:#5aa6dc}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;}body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:13px/1.45 Inter,system-ui,sans-serif}
+button{font:inherit;color:inherit}.num{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--top);color:var(--topInk);display:flex;align-items:center;gap:16px;padding:8px 16px;min-height:66px;flex-wrap:wrap}
+.brand .t{font-size:15px;font-weight:700}.brand .s{font-size:11.5px;color:var(--topMuted)}
+.est{display:flex;align-items:center;gap:10px;padding:6px 12px;border-radius:6px;background:rgba(255,255,255,.07)}
+.est .b{font-size:16px;font-weight:700;padding:3px 10px;border-radius:4px;color:#fff;letter-spacing:.02em}
+.est .l{font-size:10px;color:var(--topMuted);text-transform:uppercase;letter-spacing:.06em}
+.kpis{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap}
+.kpi{padding:2px 10px;border-left:1px solid rgba(255,255,255,.14)}
+.kpi .v{font-size:17px;font-weight:700;line-height:1.15;white-space:nowrap}.kpi .l{font-size:10px;color:var(--topMuted);white-space:nowrap}
+.stamp{font-size:11px;color:var(--topMuted);text-align:right;line-height:1.4}.stamp b{color:var(--topInk)}
+</style>
+<header class="top">
+  <div class="brand"><div class="t">Monitor de Eventos Climáticos · Niterói</div><div class="s">Visão de Defesa Civil · Niterói e municípios de apoio</div></div>
+  <div class="est"><div><div class="l">Estágio do município</div><div id="estT" class="l" style="text-transform:none"></div></div><span class="b" id="estB">…</span></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="stamp" id="stamp">Carregando…</div>
+</header>
+
+<style>
+.app{display:grid;grid-template-columns:440px 1fr;flex:1;min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 8px}
+.tab{background:none;border:0;padding:11px 7px 9px;cursor:pointer;color:var(--muted);font-weight:600;font-size:12.5px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--ink);border-bottom-color:var(--alr)}
+.view{overflow:auto;flex:1;min-height:0;display:none}.view.on{display:block}
+.h{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--faint);font-weight:600;padding:14px 16px 6px}
+.p{padding:0 16px 10px}.p p{margin:.3em 0}
+.li{padding:7px 16px;border-bottom:1px solid var(--line)}.li b{font-weight:600}
+.src{font-size:11px;color:var(--faint);padding:4px 16px 12px}
+table{width:100%;border-collapse:collapse}
+th{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--faint);font-weight:600;text-align:right;padding:7px 6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1;cursor:pointer}
+td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:16px;white-space:normal}td:last-child,th:last-child{padding-right:16px}
+tr.row{cursor:pointer}tr.row:hover td{background:var(--hover)}
+.old td{color:var(--faint)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:0}
+.tag{display:inline-block;font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:3px;color:#fff;white-space:nowrap}
+.card{margin:8px 16px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.card h3{margin:0 0 4px;font-size:14px}.card .m{color:var(--muted);font-size:12px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:7px 12px;cursor:pointer;font-weight:600;min-height:36px}
+.btn:hover{background:var(--hover)}
+input.q{width:calc(100% - 32px);margin:10px 16px 4px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+.mapw{position:relative}#map{position:absolute;inset:0;background:#dfe7ec}
+.lay{position:absolute;top:10px;right:10px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-height:calc(100% - 20px);overflow:auto;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.lay label{display:flex;align-items:center;gap:7px;padding:3px 0;cursor:pointer;white-space:nowrap}
+.lay .seg{display:flex;gap:2px;margin:4px 0 6px}.lay .seg button{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:4px;padding:3px 6px;cursor:pointer;font-size:11.5px}
+.lay .seg button.on{background:var(--top);color:#fff;border-color:var(--top)}
+.leg{position:absolute;left:10px;bottom:22px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:11px}
+.lbl{background:none;border:0;box-shadow:none;font-weight:700;font-size:11px;color:#14202b;text-shadow:0 0 3px #fff,0 0 3px #fff}
+.leaflet-popup-content{font:12.5px/1.45 Inter,system-ui,sans-serif;margin:10px 12px}
+.leaflet-popup-content b{font-weight:600}
+.warn{background:color-mix(in srgb,var(--att) 18%,transparent);border-left:3px solid var(--att);margin:8px 16px;padding:8px 10px;border-radius:4px}
+@media(max-width:860px){body{display:block;height:auto}.app{grid-template-columns:1fr;grid-template-rows:55vh auto}.mapw{order:-1;height:55vh}aside{max-height:none}.kpis{margin-left:0}}
+</style>
+<div class="app">
+<aside>
+  <nav class="tabs" id="tabs">
+    <button class="tab on" data-v="sit">Situação</button><button class="tab" data-v="chuva">Chuva</button><button class="tab" data-v="sir">Sirenes e apoio</button>
+    <button class="tab" data-v="mar">Mar, vento e calor</button><button class="tab" data-v="tra">Trânsito</button><button class="tab" data-v="viz">Vizinhos</button><button class="tab" data-v="fon">Fontes</button>
+  </nav>
+  <section class="view on" id="v-sit"></section>
+  <section class="view" id="v-chuva"></section>
+  <section class="view" id="v-sir"></section>
+  <section class="view" id="v-mar"></section>
+  <section class="view" id="v-tra"></section>
+  <section class="view" id="v-viz"></section>
+  <section class="view" id="v-fon"></section>
+</aside>
+<div class="mapw">
+  <div id="map"></div>
+  <div class="lay" id="lay"></div>
+  <div class="leg" id="leg"></div>
+</div>
+</div>
+
+<script src="leaflet.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const br = (x, k=1) => x == null ? '–' : Number(x).toFixed(k).replace('.', ',');
+let D, map, metric = 3, LG = {}, sortI = 3;
+const MI = {1:'1 h',2:'4 h',3:'24 h',4:'96 h',5:'30 dias'};
+// escalas de cor por janela (mm)
+const SC = {1:[1,5,25,50],2:[2,15,40,70],3:[5,30,60,90],4:[10,60,100,140],5:[50,150,250,400]};
+const COL = ['#b9c3cb','#7fb8e0','#2a73ad','#e0701f','#c92a2a'];
+const cat = (v, i) => v == null ? -1 : SC[i].reduce((a, t, k) => v >= t ? k + 1 : a, 0);
+const colOf = (v, i) => v == null ? '#a6a39b' : COL[cat(v, i)];
+function estCol(n){ n = (n||'').toUpperCase();
+  if (/M[ÁA]X|CRISE|EMERG/.test(n)) return '#c92a2a'; if (/ALERTA/.test(n)) return '#e0701f';
+  if (/ATEN|OBSERV|MOBILIZ/.test(n)) return '#d9a514'; if (/NORMAL|VIGIL/.test(n)) return '#2b8a57'; return '#6b7f8e'; }
+const RK = {MB:['Muito baixo','#2b8a57'],B:['Baixo','#8bbf3f'],M:['Moderado','#d9a514'],A:['Alto','#e0701f'],MA:['Muito alto','#c92a2a']};
+const rk = k => RK[k] ? `<span class="tag" style="background:${RK[k][1]}">${RK[k][0]}</span>` : '–';
+const sirOn = s => s.st && !/desmob/i.test(s.st);
+
+fetch('data.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.json()).then(d => { D = d; draw(); })
+  .catch(e => { $('#stamp').textContent = 'Falha ao carregar os dados: ' + e; });
+setInterval(() => fetch('data.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.json()).then(d => { if (d.gerado !== D.gerado) { D = d; draw(true); } }).catch(()=>{}), 120000);
+
+function draw(again){
+  header(); sit(); chuva(); sir(); mar(); tra(); viz(); fon();
+  if (!again) initMap(); layers();
+}
+
+function header(){
+  const e = D.tempo?.estagio || {}, k = D.kpi || {};
+  $('#estB').textContent = e.n || '?'; $('#estB').style.background = estCol(e.n); $('#estT').textContent = e.t ? 'SMDCG, ' + e.t : '';
+  const K = [[k.h1 ? br(k.h1[1]) + ' mm' : '–', 'maior em 1 h' + (k.h1 ? ' · ' + k.h1[0] : '')],
+             [k.h24 ? br(k.h24[1]) + ' mm' : '–', 'maior em 24 h' + (k.h24 ? ' · ' + k.h24[0] : '')],
+             [k.h96 ? br(k.h96[1]) + ' mm' : '–', 'maior em 96 h'],
+             [k.sir ?? '–', 'sirenes acionadas'], [k.alag ?? '–', 'alagamentos (Waze)'],
+             [k.gust != null ? k.gust + ' km/h' : '–', 'rajada prevista 48 h'], [k.onda != null ? br(k.onda) + ' m' : '–', 'onda máx. prevista']];
+  $('#kpis').innerHTML = K.map(([v, l]) => `<div class="kpi"><div class="v num">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join('');
+  const bad = Object.entries(D.fontes || {}).filter(([, v]) => !v.startsWith('ok'));
+  $('#stamp').innerHTML = `<b>${esc(D.gerado_txt)}</b><br>atualização automática a cada 15 min` + (bad.length ? `<br><span style="color:#ffb27a">${bad.length} fonte(s) com falha</span>` : '');
+}
+
+function sit(){
+  const t = D.tempo || {};
+  const av = (t.avisos || []).filter(a => a.tit || a.desc);
+  $('#v-sit').innerHTML = `<div class="h">Leitura da situação · ${esc(D.gerado_txt)}</div>` +
+    (D.leitura || []).map(([a, b]) => `<div class="li"><b>${esc(a)}</b> ${esc(b)}</div>`).join('') +
+    `<div class="p" style="padding-top:10px"><button class="btn" id="cp">Copiar boletim para WhatsApp</button> <span id="cpm" class="src"></span></div>` +
+    `<div class="h">Avisos da Defesa Civil de Niterói</div>` +
+    (av.length ? av.map(a => `<div class="li"><b>${esc(a.tit)}</b>${a.nivel ? ` · ${esc(a.tit2 || '')} <span class="tag" style="background:${/alto|forte/i.test(a.nivel) ? '#e0701f' : /moder/i.test(a.nivel) ? '#d9a514' : '#2b8a57'}">${esc(a.nivel)}</span>` : ''}<br><span class="m" style="color:var(--muted)">${esc(a.desc)}</span></div>`).join('') : '<div class="p">Sem aviso publicado.</div>') +
+    `<div class="h">Previsão da meteorologia da SMDCG</div><div class="p"><p><b>Hoje.</b> ${esc(t.hoje || '–')}</p><p><b>Amanhã.</b> ${esc(t.amanha || '–')}</p></div>` +
+    `<div class="h">Estações acima das referências</div>` +
+    ((D.crit || []).length ? D.crit.map(c => `<div class="li"><b>${esc(c.n)}</b>: ${esc(c.c.join(', '))}</div>`).join('') : '<div class="p">Nenhuma.</div>') +
+    `<div class="src">Referências provisórias: ${D.cfg?.h1_alto} mm/1 h, ${D.cfg?.h24_alto} mm/24 h, ${D.cfg?.h96_alto} mm/96 h. Ajustar ao protocolo de sirenes da SMDCG.</div>`;
+  $('#cp').onclick = () => navigator.clipboard.writeText(D.wpp || '').then(() => $('#cpm').textContent = 'Copiado.', () => $('#cpm').textContent = 'Não foi possível copiar.');
+}
+
+function chuva(){
+  const st = [...(D.pluv?.st || [])].sort((a, b) => (b.v[sortI] ?? -1) - (a.v[sortI] ?? -1));
+  const old = st.filter(s => s.age > 60);
+  const H = ['Estação', '1 h', '4 h', '24 h', '96 h', '30 d'];
+  $('#v-chuva').innerHTML = `<div class="h">Pluviômetros da Defesa Civil de Niterói · leitura ${esc(D.pluv?.ts || '')}</div>
+    <table class="num"><thead><tr>${H.map((h, i) => `<th data-i="${i}">${h}${i === sortI ? ' ▾' : ''}</th>`).join('')}</tr></thead><tbody>` +
+    st.map(s => `<tr class="row${s.age > 60 ? ' old' : ''}" data-n="${esc(s.n)}"><td><span class="dot" style="background:${s.age > 60 ? '#a6a39b' : colOf(s.v[metric], metric)}"></span>${esc(s.n)}${s.age > 60 ? `<br><span class="src" style="padding:0">sem dado desde ${esc(s.t)}</span>` : ''}</td>` +
+      [1,2,3,4,5].map(i => `<td>${br(s.v[i])}</td>`).join('') + '</tr>').join('') + '</tbody></table>' +
+    `<div class="src">mm acumulados até a leitura. ${old.length} estação(ões) sem dado na última hora aparecem em cinza.</div>` +
+    `<div class="h">Estações de nível de rio e canal (SMDCG)</div>` +
+    (D.pluv?.rios || []).map(r => `<div class="li">${esc(r.n)} <span class="src" style="padding:0">${r.age > 180 ? 'sem dado recente, última leitura ' + esc(r.t) : 'leitura ' + esc(r.t)}</span></div>`).join('') +
+    `<div class="h">Pluviômetros dos vizinhos (CEMADEN e Alerta Rio)</div><table class="num"><thead><tr><th>Estação</th><th>1 h</th><th>24 h</th><th>96 h</th></tr></thead><tbody>` +
+    [...(D.viz?.est || [])].filter(s => s.age <= 120).sort((a, b) => (b.v[4] ?? 0) - (a.v[4] ?? 0)).map(s =>
+      `<tr class="row" data-la="${s.la}" data-lo="${s.lo}"><td>${esc(s.n)}<br><span class="src" style="padding:0">${esc(s.m)} · ${esc(s.org)}</span></td><td>${br(s.v[0])}</td><td>${br(s.v[4])}</td><td>${br(s.v[7])}</td></tr>`).join('') + '</tbody></table>';
+  document.querySelectorAll('#v-chuva th[data-i]').forEach(th => th.onclick = () => { const i = +th.dataset.i; if (i) { sortI = i; chuva(); } });
+  document.querySelectorAll('#v-chuva tr.row').forEach(tr => tr.onclick = () => {
+    const s = tr.dataset.n ? D.pluv.st.find(x => x.n === tr.dataset.n) : {la: +tr.dataset.la, lo: +tr.dataset.lo};
+    if (s?.la) { map.setView([s.la, s.lo], 15); }
+  });
+}
+
+function sir(){
+  const S = D.sir || [], on = S.filter(sirOn), A = D.apoio || [];
+  $('#v-sir').innerHTML = `<div class="h">Sirenes de Niterói · ${S.length} no total</div>` +
+    (on.length ? `<div class="warn"><b>${on.length} sirene(s) fora de "desmobilizada":</b> ${on.map(s => esc(s.n) + ' (' + esc(s.st) + ')').join(', ')}</div>` : `<div class="p">Todas desmobilizadas.</div>`) +
+    `<table><thead><tr><th>Sirene</th><th>Situação</th></tr></thead><tbody>` +
+    S.map(s => `<tr class="row" data-la="${s.la}" data-lo="${s.lo}"><td>${esc(s.n)}</td><td><span class="tag" style="background:${sirOn(s) ? '#c92a2a' : '#6b7f8e'}">${esc(s.st || '?')}</span></td></tr>`).join('') + '</tbody></table>' +
+    `<div class="h">Pontos de apoio · ${A.length}</div><input class="q" id="qa" placeholder="Buscar ponto de apoio, comunidade ou rua"><div id="la"></div>` +
+    `<div class="h">NUDECs mapeados · ${(D.nudec || []).length}</div><div class="src">Núcleos Comunitários de Defesa Civil, camada pública da SMDCG. Aparecem no mapa.</div>`;
+  const list = q => { q = (q || '').toLowerCase(); $('#la').innerHTML = A.filter(a => !q || JSON.stringify(a).toLowerCase().includes(q)).slice(0, 80).map(a =>
+    `<div class="li row" style="cursor:pointer" data-la="${a.la}" data-lo="${a.lo}"><b>${esc(a.n)}</b>${a.c ? ' · ' + esc(a.c) : ''}${a.e ? `<br><span style="color:var(--muted)">${esc(a.e)}</span>` : ''}</div>`).join('') || '<div class="p">Nada encontrado.</div>'; bindGo('#la .row'); };
+  list(); $('#qa').oninput = e => list(e.target.value); bindGo('#v-sir tr.row');
+}
+function bindGo(sel){ document.querySelectorAll(sel).forEach(r => r.onclick = () => { if (r.dataset.la && r.dataset.la !== 'null') map.setView([+r.dataset.la, +r.dataset.lo], 16); }); }
+
+function mar(){
+  const P = D.prev?.pts || [], M = D.mar?.pts || [], c = D.cfg || {};
+  const dir = g => ['N','NE','L','SE','S','SO','O','NO'][Math.round(g / 45) % 8];
+  $('#v-mar').innerHTML = `<div class="h">Mar e ressaca · próximas 48 h</div>` +
+    M.map(m => `<div class="card"><h3>${esc(m.n)}</h3><div class="num">Ondas agora <b>${br(m.ond)} m</b> de ${dir(m.dir || 0)}, período ${br(m.per, 0)} s · máx. <b style="color:${(m.ondmax || 0) >= c.onda_ressaca ? '#c92a2a' : 'inherit'}">${br(m.ondmax)} m</b> (${esc(m.ondt)})</div>
+      <div class="m num">Nível do mar (com maré) agora ${br(m.nm_agora, 2)} m · máx. ${br(m.nm_max, 2)} m em ${esc(m.nm_t)}</div></div>`).join('') +
+    `<div class="src">${esc(D.mar?.fonte || '')}. Referência de ressaca: ondas a partir de ${br(c.onda_ressaca)} m.</div>` +
+    `<div class="h">Chuva, vento e calor previstos por região · 48 h</div><table class="num"><thead><tr><th>Região</th><th>Pico 4 h</th><th>24 h</th><th>Rajada</th><th>Sensação</th></tr></thead><tbody>` +
+    P.map(p => `<tr><td>${esc(p.n)}<br><span class="src" style="padding:0">pico a partir de ${esc(p.p4t)} · rajada ${esc(p.gt)}</span></td><td>${br(p.p4)}</td><td>${br(p.p24)}</td>
+      <td style="color:${p.gust >= 60 ? '#c92a2a' : 'inherit'}">${p.gust}</td><td style="color:${p.hi >= 41 ? '#c92a2a' : p.hi >= 32 ? '#e0701f' : 'inherit'}">${br(p.hi, 0)} °C</td></tr>`).join('') + '</tbody></table>' +
+    `<div class="src">mm de chuva, rajada em km/h (60 a 100 km/h é a faixa de perigo do INMET), sensação térmica pelo índice de calor NOAA (41 °C ou mais é perigo). ${esc(D.prev?.fonte || '')}.</div>` +
+    `<div class="h">Focos de incêndio (INPE) a até 30 km · 48 h</div>` +
+    ((D.viz?.focos || []).length ? D.viz.focos.map(f => `<div class="li">${esc(f[5])} · ${esc(f[2])} · ${f[3]} detecção(ões)</div>`).join('') : '<div class="p">Nenhum foco detectado.</div>');
+}
+
+function tra(){
+  const A = D.waze?.a || [], T = D.waze?.t || [];
+  const ord = ['alagamento','via fechada','obstáculo','acidente','congestionamento','outro'];
+  $('#v-tra').innerHTML = `<div class="h">Alertas do Waze em Niterói · últimas 24 h</div>` +
+    ord.map(k => { const x = A.filter(a => a.tp === k); return x.length ? `<div class="h" style="padding-top:8px">${k} · ${x.length}</div>` + x.map(a =>
+      `<div class="li row" style="cursor:pointer" data-la="${a.la}" data-lo="${a.lo}">${esc(a.rua || 'Via sem nome')} <span class="src" style="padding:0">${esc(a.sub || '')} · ${esc(a.t || '')}</span></div>`).join('') : ''; }).join('') +
+    (A.length ? '' : '<div class="p">Nenhum alerta relevante.</div>') +
+    `<div class="h">Trânsito lento ou parado · ${T.length} trecho(s)</div><div class="src">Desenhados no mapa. ${esc(D.waze?.fonte || '')}. Buracos são omitidos.</div>`;
+  bindGo('#v-tra .row');
+}
+
+function viz(){
+  const V = D.viz?.m || {}, O = D.viz?.obm || [];
+  const hm = m => m == null ? '–' : m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min';
+  $('#v-viz').innerHTML = `<div class="h">Niterói e municípios de apoio · monitor estadual de ${esc(D.viz?.ts || '')}</div>` +
+    Object.entries(V).map(([m, v]) => `<div class="card"><h3>${esc(m)}</h3>
+      <div class="num">${v.n} pluviômetro(s) ativos · 1 h: ${v.max1 ? br(v.max1[1]) + ' mm (' + esc(v.max1[0]) + ')' : '–'} · 24 h: ${v.max24 ? br(v.max24[1]) + ' mm' : '–'} · 96 h: ${v.max96 ? br(v.max96[1]) + ' mm' : '–'}</div>
+      <div class="m">Risco CEMADEN-RJ: hidrológico ${rk(v.hid)} deslizamento ${rk(v.geo)}</div>
+      <div class="m">Sirenes estaduais: ${v.sir.length ? v.sir.filter(s => s.st === 'tocando').length + ' tocando de ' + v.sir.length : 'nenhuma'}${v.av.length ? ' · Avisos INMET: ' + v.av.map(a => esc(a.tipo) + ' (' + esc(a.cor) + ')').join(', ') : ''}</div></div>`).join('') +
+    `<div class="h">Quartéis do CBMERJ na área · tempo por estrada até Niterói</div><table class="num"><thead><tr><th>Unidade</th><th>Situação</th><th>até 3º GBM</th></tr></thead><tbody>` +
+    [...O].sort((a, b) => (a.t3 ?? 999) - (b.t3 ?? 999)).map(u => `<tr class="row" data-la="${u.la}" data-lo="${u.lo}"><td>${esc(u.d)}<br><span class="src" style="padding:0">${esc(u.m)} · ${esc(u.cba)}${u.grd ? ' · GRD' : ''}${u.esp ? ' · especializada' : ''}</span></td>
+      <td>${u.nv ? `<span class="tag" style="background:${u.nv > 1 ? '#c92a2a' : '#e0701f'}">alerta ${u.nv}</span>` : u.w ? '<span class="tag" style="background:#d9a514">observar</span>' : '<span class="tag" style="background:#2b8a57">disponível</span>'}</td><td>${hm(u.t3)}</td></tr>`).join('') + '</tbody></table>' +
+    `<div class="src">Tempo de deslocamento da matriz de rotas do monitor estadual (só para unidades com GRD). Situação do quartel conforme o monitor estadual. Unidades especializadas só com ordem superior.</div>`;
+  bindGo('#v-viz tr.row');
+}
+
+function fon(){
+  $('#v-fon').innerHTML = `<div class="h">Situação das fontes nesta atualização</div>` +
+    Object.entries(D.fontes || {}).map(([k, v]) => `<div class="li"><span class="dot" style="background:${v.startsWith('ok') ? '#2b8a57' : '#c92a2a'}"></span><b>${esc(k)}</b>: ${esc(v)}</div>`).join('') +
+    `<div class="p" style="padding-top:10px"><p>Fontes de Niterói: serviços públicos ArcGIS da Prefeitura (SVIDA da Secretaria Municipal de Defesa Civil e Geotecnia, SIGeo, Waze for Cities). Vizinhos: monitor estadual (CEMADEN, Alerta Rio, INMET, CEMADEN-RJ, sirenes estaduais, INPE, CBMERJ). Previsão e mar: Open-Meteo.</p>
+    <p>Se uma fonte falhar, o painel mantém o último dado obtido. Painel de apoio à decisão: não substitui os comunicados oficiais da Defesa Civil de Niterói.</p></div>`;
+}
+
+/* ------------------------------------------------------------------ mapa */
+function initMap(){
+  map = L.map('map', {zoomControl: true, preferCanvas: true}).setView([-22.91, -43.07], 12);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom: 19, subdomains: 'abcd',
+    attribution: '© OpenStreetMap, © CARTO'}).addTo(map);
+  map.createPane('mun'); map.getPane('mun').style.zIndex = 350;
+  L.geoJSON(D.mun, {pane: 'mun', style: f => f.properties.n === 'Niterói' ? {color: '#0d2233', weight: 2.5, fill: false} :
+    {color: '#0d2233', weight: 1, dashArray: '4 4', fillColor: '#0d2233', fillOpacity: .05}}).addTo(map);
+  const lay = [['pluv','Pluviômetros Niterói',1],['viz','Pluviômetros vizinhos',1],['sir','Sirenes',1],['apoio','Pontos de apoio',0],['nudec','NUDECs',0],
+               ['obm','Quartéis CBMERJ',1],['waze','Alertas Waze',1],['transito','Trânsito lento',0],['prev','Previsão por região',0],['focos','Focos de incêndio',1],['rios','Estações de rio',0]];
+  $('#lay').innerHTML = `<details ${innerWidth > 860 ? 'open' : ''}><summary style="font-weight:600;cursor:pointer;min-height:28px">Camadas e chuva</summary><div style="font-weight:600;margin:4px 0 2px">Chuva acumulada</div><div class="seg">${[1,2,3,4].map(i => `<button data-m="${i}" class="${i === metric ? 'on' : ''}">${MI[i]}</button>`).join('')}</div>` +
+    lay.map(([k, n, on]) => `<label><input type="checkbox" data-k="${k}" ${on ? 'checked' : ''}> ${n}</label>`).join('') + '</details>';
+  document.querySelectorAll('#lay [data-m]').forEach(b => b.onclick = () => { metric = +b.dataset.m; document.querySelectorAll('#lay [data-m]').forEach(x => x.classList.toggle('on', x === b)); layers(); chuva(); });
+  document.querySelectorAll('#lay [data-k]').forEach(c => c.onchange = layers);
+}
+const on = k => document.querySelector(`#lay [data-k="${k}"]`)?.checked;
+function pin(la, lo, html, title, opt){ return L.marker([la, lo], {icon: L.divIcon({className: '', html, iconSize: opt?.s || [18, 18], iconAnchor: opt?.a || [9, 9]}), title}); }
+function layers(){
+  Object.values(LG).forEach(g => g.remove()); LG = {};
+  const G = k => (LG[k] = LG[k] || L.layerGroup()).addTo(map);
+  if (on('pluv')) for (const s of D.pluv?.st || []) { if (!s.la) continue;
+    const v = s.age > 60 ? null : s.v[metric], c = colOf(v, metric);
+    L.circleMarker([s.la, s.lo], {radius: 9, color: '#fff', weight: 1.5, fillColor: c, fillOpacity: .95}).bindPopup(
+      `<b>${esc(s.n)}</b> · Defesa Civil Niterói<br>Leitura ${esc(s.t)}${s.age > 60 ? ' <b>(sem dado recente)</b>' : ''}<br>1 h ${br(s.v[1])} · 4 h ${br(s.v[2])} · 24 h ${br(s.v[3])} · 96 h ${br(s.v[4])} · 30 d ${br(s.v[5])} mm`)
+      .bindTooltip(v == null ? '' : br(v), {permanent: v != null && v > 0, direction: 'right', className: 'lbl', offset: [6, 0]}).addTo(G('pluv')); }
+  if (on('viz')) { const mi = {1:0,2:2,3:4,4:7}[metric]; for (const s of D.viz?.est || []) { if (s.m === 'Niterói' && s.org === 'CEMADEN' && !s.la) continue;
+    const v = s.age > 120 ? null : s.v[mi];
+    L.circleMarker([s.la, s.lo], {radius: 6, color: '#0d2233', weight: 1, fillColor: colOf(v, metric), fillOpacity: .85}).bindPopup(
+      `<b>${esc(s.n)}</b> · ${esc(s.m)} (${esc(s.org)})<br>Leitura ${esc(s.t)}<br>1 h ${br(s.v[0])} · 24 h ${br(s.v[4])} · 96 h ${br(s.v[7])} mm`).addTo(G('viz')); } }
+  if (on('sir')) for (const s of D.sir || []) if (s.la) pin(s.la, s.lo, `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M9 2 16 15H2Z" fill="${sirOn(s) ? '#c92a2a' : '#6b7f8e'}" stroke="#fff" stroke-width="1.5"/></svg>`, s.n)
+      .bindPopup(`<b>Sirene ${esc(s.n)}</b><br>${esc(s.st)}`).addTo(G('sir'));
+  if (on('apoio')) for (const a of D.apoio || []) pin(a.la, a.lo, `<svg width="16" height="16"><rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="#2b8a57" stroke="#fff" stroke-width="1.5"/><path d="M8 4.5v7M4.5 8h7" stroke="#fff" stroke-width="2"/></svg>`, a.n, {s: [16, 16], a: [8, 8]})
+      .bindPopup(`<b>Ponto de apoio</b><br>${esc(a.n)}${a.c ? '<br>' + esc(a.c) : ''}${a.e ? '<br>' + esc(a.e) : ''}`).addTo(G('apoio'));
+  if (on('nudec')) for (const n of D.nudec || []) L.circleMarker([n.la, n.lo], {radius: 4, color: '#7048e8', weight: 1, fillOpacity: .7}).bindPopup(`<b>NUDEC</b><br>${esc(n.n)}`).addTo(G('nudec'));
+  if (on('obm')) for (const u of D.viz?.obm || []) pin(u.la, u.lo, `<svg width="20" height="20"><circle cx="10" cy="10" r="8.5" fill="${u.nv > 1 ? '#c92a2a' : u.nv ? '#e0701f' : '#b3261e'}" stroke="#fff" stroke-width="2"/><text x="10" y="13.5" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" font-family="Inter,sans-serif">BM</text></svg>`, u.d, {s: [20, 20], a: [10, 10]})
+      .bindPopup(`<b>${esc(u.d)}</b> · ${esc(u.cba)}<br>${esc(u.e || '')}<br>${u.nv ? 'Em alerta: ' + esc((u.cond || []).join('; ')) : 'Sem alerta no monitor estadual'}${u.t3 != null ? '<br>Até o 3º GBM: ' + u.t3 + ' min por estrada' : ''}`).addTo(G('obm'));
+  if (on('waze')) { const WC = {'alagamento':'#1971c2','via fechada':'#c92a2a','obstáculo':'#e0701f','acidente':'#7048e8','congestionamento':'#868e96','outro':'#868e96'};
+    for (const a of D.waze?.a || []) L.circleMarker([a.la, a.lo], {radius: a.tp === 'alagamento' ? 8 : 5, color: '#fff', weight: 1.5, fillColor: WC[a.tp], fillOpacity: .95})
+      .bindPopup(`<b>Waze: ${esc(a.tp)}</b><br>${esc(a.rua || '')}<br>${esc(a.sub || '')} · desde ${esc(a.t || '?')}`).addTo(G('waze')); }
+  if (on('transito')) for (const t of D.waze?.t || []) if (t.c) L.polyline(t.c, {color: (t.lvl || 0) >= 4 ? '#c92a2a' : '#e0701f', weight: 4, opacity: .8})
+      .bindPopup(`<b>${esc(t.rua || 'Trecho')}</b><br>${t.vel != null ? 'Velocidade ' + br(t.vel, 0) + ' km/h' : ''}${t.atr != null ? ' · atraso ' + br(t.atr, 0) + ' s' : ''}`).addTo(G('transito'));
+  if (on('prev')) for (const p of D.prev?.pts || []) pin(p.la, p.lo, `<div style="background:#0d2233;color:#fff;border-radius:4px;padding:2px 6px;font:600 11px Inter,sans-serif;white-space:nowrap">${br(p.p24, 0)} mm · ${p.gust} km/h</div>`, p.n, {s: [90, 20], a: [45, 10]})
+      .bindPopup(`<b>${esc(p.n)}</b> (previsão)<br>Pico ${br(p.p4)} mm em 4 h a partir de ${esc(p.p4t)}<br>24 h ${br(p.p24)} mm · 48 h ${br(p.p48)} mm<br>Rajada ${p.gust} km/h (${esc(p.gt)}) · sensação ${br(p.hi, 0)} °C`).addTo(G('prev'));
+  if (on('focos')) for (const f of D.viz?.focos || []) pin(f[0], f[1], `<svg width="16" height="16"><path d="M8 1c1 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3-1-3 0-6 1-8Z" fill="#e8590c" stroke="#fff"/></svg>`, 'Foco', {s: [16, 16], a: [8, 8]})
+      .bindPopup(`<b>Foco de incêndio (INPE)</b><br>${esc(f[5])} · ${esc(f[2])}<br>${f[3]} detecção(ões)`).addTo(G('focos'));
+  if (on('rios')) for (const r of D.pluv?.rios || []) if (r.la) pin(r.la, r.lo, `<svg width="14" height="14"><rect x="1" y="1" width="12" height="12" fill="${r.age > 180 ? '#a6a39b' : '#2a73ad'}" stroke="#fff"/></svg>`, r.n, {s: [14, 14], a: [7, 7]})
+      .bindPopup(`<b>${esc(r.n)}</b><br>${r.age > 180 ? 'Sem dado recente. Última leitura ' + esc(r.t) : 'Leitura ' + esc(r.t)}`).addTo(G('rios'));
+  $('#leg').innerHTML = `<b>Chuva em ${MI[metric]} (mm)</b><br>` + COL.map((c, k) => `<span class="dot" style="background:${c}"></span>${k === 0 ? '< ' + SC[metric][0] : k === 4 ? '≥ ' + SC[metric][3] : SC[metric][k - 1] + '–' + SC[metric][k]}`).join(' &nbsp;') +
+    `<br><span class="dot" style="background:#a6a39b"></span>sem dado recente`;
+}
+
+document.querySelectorAll('#tabs .tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('#tabs .tab').forEach(x => x.classList.toggle('on', x === t));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + t.dataset.v));
+});
+}
+</script>
+</body>
+</html>
