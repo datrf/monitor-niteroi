@@ -414,7 +414,7 @@ def main():
         STATUS['monitor estadual'] = 'falhou: ' + str(e)[:100]; log('FAIL estadual', repr(e))
         EST = {k: v for k, v in prev.items() if k not in ('nit',)}
     for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, vizinhos): fn(d)
-    hosp_nat(d)
+    # hosp_nat(d)  # consulta ao CNES desativada: a API não respondeu a partir do servidor; vale a classificação pelo nome (site/nit.js)
     try: leitura(d); STATUS['leitura automática'] = 'ok'
     except Exception as e: STATUS['leitura automática'] = 'falhou: ' + str(e)[:100]; log('FAIL leitura', repr(e))
     d['cfg'] = CFG; d['gerado_txt'] = NOW.strftime('%d/%m/%Y às %Hh%M')
