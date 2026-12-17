@@ -132,6 +132,7 @@ function nitLayerPanel(){
   const lab = document.querySelector('.lyr input[data-id=npl]')?.closest('label'); if (!lab) return;
   lab.insertAdjacentHTML('afterend', `<div class="pper">${NPER.map((x, i) => `<button data-np="${i}" class="${i === nPer ? 'on' : ''}">${x.l}</button>`).join('')}</div><div class="pscale" id="nscale"></div>`);
   document.querySelectorAll('[data-np]').forEach(b => b.onclick = () => nSetPer(+b.dataset.np)); nPerScale();
+  nitLayerHelp();
 }
 
 function nitKpis(){
@@ -324,4 +325,54 @@ function renderNitBai(){
   el.querySelectorAll('[data-nbm]').forEach(b => b.onclick = () => nbSetMode(b.dataset.nbm));
   el.querySelectorAll('[data-nbl]').forEach(a => a.onclick = e => { e.preventDefault(); setLayer(a.dataset.nbl, true); });
   nRowGo('#v-nba tr.row');
+}
+
+// ---------------------------------------------------------------- explicação breve de cada camada (ao parar o mouse)
+const LDESC = {
+  nbc: 'Estimativa do painel por bairro: risco de inundação do CEPEDEC cruzado com a chuva de 1 h, 4 h e 24 h do pluviômetro da SMDCG mais próximo. Não é nível oficial.',
+  nbd: 'Estimativa do painel por bairro: risco de deslizamento do CEPEDEC cruzado com a chuva de 1 h, 24 h e 96 h do pluviômetro da SMDCG mais próximo. Não é nível oficial.',
+  nbf: 'Estimativa do painel por bairro: risco de incêndio em vegetação do CEPEDEC cruzado com o risco de fogo do INPE, a chuva recente, a umidade prevista e focos de calor próximos.',
+  npl: 'Pluviômetros da Defesa Civil de Niterói (SMDCG), leitura a cada 5 min. O número é a chuva acumulada na janela escolhida abaixo.',
+  nsr: 'As 37 sirenes da Defesa Civil de Niterói. Vermelho: fora de "desmobilizada" (acionada).',
+  nap: 'Pontos de apoio da Defesa Civil de Niterói, para onde os moradores vão quando a sirene toca.',
+  nnd: 'Núcleos Comunitários de Defesa Civil (NUDECs) cadastrados pela SMDCG.',
+  nwz: 'Relatos de motoristas no Waze (alagamento, via fechada, obstáculo, acidente), publicados pela Prefeitura. Sem confirmação; os antigos ficam apagados.',
+  ntr: 'Trechos com trânsito lento ou parado segundo o Waze.',
+  nrv: 'Estações de nível de rio e canal da SMDCG. Cinza: sem leitura recente.',
+  nmr: 'Previsão de ondas e nível do mar com maré (Open-Meteo Marine) em frente a Icaraí e a Itacoatiara. Vermelho a partir de 2,5 m, faixa de aviso de ressaca.',
+  npv: 'Previsão do Open-Meteo para 6 regiões de Niterói: chuva em 24 h e rajada máxima. Não é previsão oficial.',
+  osm: 'Mapa de ruas do OpenStreetMap, para localizar endereços.',
+  base: 'Fundo do mapa: continente, estados vizinhos e oceano.',
+  topo: 'Relevo e curvas de nível (OpenTopoMap). Ajuda a ver encostas e fundos de vale.',
+  munl: 'Divisas dos municípios (IBGE).', munn: 'Nomes dos municípios.', rhl: 'Divisas das regiões hidrográficas do estado (CERHI-RJ).', rhn: 'Nomes das regiões hidrográficas.',
+  rvm: 'Rios principais, traçado modelado.', rvc: 'Rios costeiros, traçado esquemático.', rvb: 'Afluentes sem nome.', rvn: 'Nomes dos rios.',
+  obm: 'Quartéis do CBMERJ (cadastro do Sisgeo). A cor indica alerta do quartel por chuva, rio ou sirene na área.',
+  obmn: 'Nomes dos quartéis.', obma: 'Área de atuação aproximada de cada quartel (ponto mais próximo).', obme: 'Unidades especializadas (CBA VIII e X). Emprego só com ordem superior.',
+  esc: 'Escolas públicas do OpenStreetMap, possíveis abrigos temporários. Não são abrigos oficiais.',
+  std: 'Estádios e ginásios do OpenStreetMap, possíveis abrigos temporários. Não são abrigos oficiais.',
+  hosp: 'Hospitais públicos do CNES, com leitos e UTI.', hpri: 'Hospitais privados e filantrópicos do CNES.', upa: 'UPAs e pronto atendimentos 24 h (CNES).',
+  sat: 'Nuvens por satélite (GOES-19, NASA), animação das últimas horas.',
+  wind: 'Vento previsto animado (Open-Meteo).', vq: 'Quartéis com alerta de vento forte previsto na área.',
+  waves: 'Altura de onda prevista no litoral (Open-Meteo Marine).',
+  heat: 'Sensação térmica prevista pelo índice de calor (temperatura e umidade).',
+  fire: 'Focos de calor detectados por satélite (INPE), últimas 48 h.', cq: 'Quartéis com alerta de calor extremo ou foco de incêndio na área.',
+  fire10: 'Focos preliminares do INPE, arquivos a cada 10 min (últimas 3 h). Podem ter falso positivo.',
+  imp: 'Área de 5 km em torno de pluviômetros com chuva forte, onde se espera mais ocorrências.',
+  fcu: 'Favelas e comunidades urbanas do IBGE (Censo 2022).',
+  st: 'Estações de nível de rio da ANA/SGB.', stse: 'Réguas a jusante de usinas (setor elétrico).', stn: 'Nomes das estações.',
+  plu: 'Pluviômetros do CEMADEN em Niterói (os da SMDCG ficam na camada própria).',
+  sir: 'Sirenes do sistema estadual em Niterói.', rain: 'Chuva prevista pelo Open-Meteo. Não é previsão oficial.', wg: 'Previsão do Windguru para a capital.',
+  // preenchimento dos municípios
+  hid: 'Risco hidrológico do CEMADEN-RJ para o município (nível oficial da Defesa Civil RJ).',
+  geo: 'Risco de deslizamento do CEMADEN-RJ para o município (nível oficial da Defesa Civil RJ).',
+  vin: 'Chuva medida nas últimas 6 h, pelo pluviômetro de maior valor no município.',
+  cal: 'Sensação térmica máxima prevista no município.', gust: 'Rajada de vento máxima prevista no município.',
+  rh: 'Região hidrográfica a que o município pertence.',
+  srid: 'Risco de deslizamento de cada setor censitário (CEPEDEC).', srin: 'Risco de inundação de cada setor censitário (CEPEDEC).',
+  sriv: 'Risco de incêndio em vegetação de cada setor censitário (CEPEDEC).', rf: 'Risco de fogo previsto pelo INPE para hoje e os próximos 3 dias.',
+  none: 'Sem preenchimento, para ver melhor as ruas e as outras camadas.'
+};
+function nitLayerHelp(){
+  document.querySelectorAll('.lyr input[data-id]').forEach(i => { const t = LDESC[i.dataset.id]; if (t) i.closest('label').title = t; });
+  document.querySelectorAll('.lyr input[name=fill]').forEach(i => { const t = LDESC[i.value]; if (t) i.closest('label').title = t; });
 }
