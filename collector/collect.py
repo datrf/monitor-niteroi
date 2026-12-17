@@ -382,6 +382,13 @@ def leitura(d):
         c = Ma['coin'][0]
         L.append(['Maré e chuva.', f"Preamar de {br(c['h'], 2)} m às {c['t']} coincide com cerca de {br(c['mm'])} mm de chuva prevista na janela de 2 h: escoamento lento nas áreas baixas e junto à orla da baía (DHN; chuva por modelo)."])
     elif pre: L.append(['Maré.', f"Próxima preamar {br(pre[0]['h'], 2)} m às {pre[0]['t']} (DHN, Ilha Fiscal)" + (', maré alta.' if pre[0]['h'] >= Ma.get('alta', 9) else '.')])
+    Ar = d.get('ar') or {}
+    if Ar.get('e'):
+        okA = [e for e in Ar['e'] if e['ok']]
+        tx = ('; '.join(f"{e['n']} ({e['org']}) {e['cl'].lower()}" for e in okA) + '.') if okA else 'Nenhuma estação oficial com leitura válida agora.'
+        ruins = [e for e in Ar['e'] if not e['ok'] and e['org'] == 'SMDCG']
+        if ruins: tx += ' Desconsiderada: ' + '; '.join(f"{e['n']} ({e['obs']})" for e in ruins) + '.'
+        L.append(['Qualidade do ar.', tx])
     if hi: L.append(['Calor.', f"Sensação térmica máxima prevista {br(hi['hi'], 0)} °C ({hi['n']})" + (', faixa de perigo.' if hi['hi'] >= 41 else '.')])
     d['leitura'] = L; d['crit'] = crit
     d['kpi'] = dict(est=est.get('n'), h1=[t1[0]['n'], v(t1[0], 1)] if st else None, h24=[t24[0]['n'], v(t24[0], 3)] if st else None,
@@ -448,6 +455,67 @@ def mare(d):
     pre = [x for x in out if x['tp'] == 'P' and x['iso'] >= NOW.strftime('%Y-%m-%dT%H:%M')]
     return (f"próxima preamar {pre[0]['h']:.2f} m às {pre[0]['t']}, tábua até {fim:%d/%m/%Y}" + (f"; {len(coin)} coincidência(s) com chuva" if coin else '')) if pre else f'tábua até {fim:%d/%m/%Y}'
 
+# Qualidade do ar: só redes oficiais. SMDCG (estações da Prefeitura de Niterói, mapa svidaniteroi.com.br)
+# e INEA (rede estadual, sistema AQMIS). Não se calcula índice: vale a classificação publicada por cada órgão.
+IQAR_ORD = ['Boa', 'Moderada', 'Ruim', 'Muito Ruim', 'Péssima']
+INEA_AQ = 'https://qualidadedoar.inea.rj.gov.br/INEAPublico/'
+INEA_POS = {'Nit - Caio Martins': (-22.90105, -43.10553, 'Icaraí (Estádio Caio Martins)')}   # UTM 23K 694314 E 7466183 N, relatório SMDCG
+@source('qualidade do ar (SMDCG e INEA)')
+def qualidade_ar(d):
+    import ast
+    E, msg = [], []
+    # SMDCG
+    try:
+        h = get('https://svidaniteroi.com.br/qualidade_iframe/').text
+        i = h.index('stationData'); a = h.index('[', i); dep = 0
+        for j in range(a, len(h)):
+            if h[j] == '[': dep += 1
+            elif h[j] == ']':
+                dep -= 1
+                if not dep: break
+        L = ast.literal_eval(h[a:j + 1])
+        q = [x for x in L if 'qualidade' in str(x.get('tipo', '')).lower()]
+        for x in q:
+            try: t = dt.datetime.strptime(x.get('data', ''), '%d/%m/%Y %H:%M')
+            except Exception: t = None
+            age = round((NOW - t).total_seconds() / 60) if t else None
+            co, cl = num(x.get('co')), str(x.get('iqar_nivel') or '').strip()
+            obs = []
+            if age is None or age > 180: obs.append('leitura desatualizada')
+            if co is not None and co > 50: obs.append(f'CO de {co:.0f} ppm, fora da faixa possível no ar ambiente: provável falha de sensor')
+            E.append(dict(org='SMDCG', n=x.get('nome'), la=num(x.get('lat')), lo=num(x.get('lon')), t=x.get('data'), age=age,
+                          cl=cl, v=num(x.get('iqar_valor')), ok=not obs, obs='; '.join(obs),
+                          p={k: num(x.get(k)) for k in ('mp10', 'mp25', 'o3', 'co', 'no2', 'so2')}))
+        msg.append(f"SMDCG {sum(e['ok'] for e in E)} de {len(q)} válidas")
+    except Exception as e: msg.append('SMDCG falhou: ' + str(e)[:60]); log('FAIL ar SMDCG', repr(e)[:300])
+    # INEA
+    try:
+        get(INEA_AQ)   # abre a sessão pública
+        g = get(INEA_AQ + 'DshBrdAQIRegion/GetGridData', params=dict(anAQIRadioOption='CurrentAQIOption', aBulletinDate='', gridId='AQIByRegionGrid',
+                Context_Bootstrap_Flag='true', _search='false', rows='300', page='1', sidx='IDREGION asc, aqivalue', sord='desc',
+                ssSearchField='__ANY_COLUMN', ssSearchOper='cn', ssSearchString='')).json()
+        n0 = len(E)
+        for r in g.get('rows', []):
+            c = [re.sub(r'<[^>]+>', '', str(x)).strip() for x in r['cell']]
+            if len(c) < 11 or c[6] != 'Niterói': continue
+            key, nome, cl, val, pol = c[2], c[5], c[7], num(c[8]), c[9]
+            t = None
+            try:
+                o = get(INEA_AQ + 'DshBrdAQIContent/GetOverallData', params=dict(StationKey=key, IndexType='current', Context_Bootstrap_Flag='true')).json()
+                t = o.get('ForecastDateDisplay'); pol = o.get('paramName') or pol
+            except Exception as e: log('INEA estação', nome, repr(e)[:200])
+            la, lo, loc = INEA_POS.get(nome, (None, None, ''))
+            ok = cl in IQAR_ORD
+            E.append(dict(org='INEA', n=nome, loc=loc, la=la, lo=lo, t=t, cl=cl, v=val, pol=pol, ok=ok, obs='' if ok else 'sem dado no momento'))
+        msg.append(f'INEA {len(E) - n0} estação(ões) em Niterói')
+    except Exception as e: msg.append('INEA falhou: ' + str(e)[:60]); log('FAIL ar INEA', repr(e)[:300])
+    if not E: raise RuntimeError('; '.join(msg))
+    val = [e for e in E if e['ok']]
+    pior = max(val, key=lambda e: IQAR_ORD.index(e['cl'])) if val else None
+    d['ar'] = dict(e=E, pior=pior and dict(n=pior['n'], org=pior['org'], cl=pior['cl'], v=pior['v']), ts=NOW.strftime('%d/%m %Hh%M'),
+                   fonte='Estações oficiais: Defesa Civil de Niterói (SMDCG, mapa de sensores ambientais) e INEA (rede estadual, SIGQAr). Classificação do IQAr como publicada por cada órgão (Resolução Conama 506/2024).')
+    return '; '.join(msg)
+
 HIST = os.path.join(ROOT, 'data')
 def historico(d, est):
     """Guarda no repositório (dados públicos): leituras dos pluviômetros da SMDCG e retrato do bloco de Niterói."""
@@ -507,7 +575,7 @@ def main():
     except Exception as e:
         STATUS['monitor estadual'] = 'falhou: ' + str(e)[:100]; log('FAIL estadual', repr(e))
         EST = {k: v for k, v in prev.items() if k not in ('nit',)}
-    for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, prevbairro, mare, vizinhos): fn(d)
+    for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, prevbairro, mare, qualidade_ar, vizinhos): fn(d)
     # hosp_nat(d)  # consulta ao CNES desativada: a API não respondeu a partir do servidor; vale a classificação pelo nome (site/nit.js)
     try: leitura(d); STATUS['leitura automática'] = 'ok'
     except Exception as e: STATUS['leitura automática'] = 'falhou: ' + str(e)[:100]; log('FAIL leitura', repr(e))

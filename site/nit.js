@@ -56,7 +56,7 @@ window.NSW = {
   osm:'<i class="sq" style="background:#e8e3d8;border:1px solid #b9b3a6"></i>',
   npl:'<i class="dt" style="background:#2a73ad"></i>', nsr:'<span style="color:#6b7f8e;font-size:12px;line-height:1">▲</span>',
   nap:'<i class="sq" style="background:#2b8a57">+</i>', nnd:'<i class="dt" style="background:#7048e8;width:8px;height:8px"></i>',
-  nar:'<i class="dt" style="background:rgba(25,113,194,.35);border:1.5px solid #0b3d91"></i>', nwz:'<i class="dt" style="background:#1971c2"></i>', nbp:'<i class="sq" style="background:#2a73ad"></i>', nbc:'<i class="sq" style="background:#fd7e14"></i>', nbd:'<i class="sq" style="background:#e03131"></i>', nbf:'<i class="sq" style="background:#ffd43b"></i>', ntr:'<i class="ln" style="border-top:3px solid #e0701f"></i>',
+  nar:'<i class="dt" style="background:rgba(25,113,194,.35);border:1.5px solid #0b3d91"></i>', nqr:'<i class="sq" style="background:#2b8a57"></i>', nwz:'<i class="dt" style="background:#1971c2"></i>', nbp:'<i class="sq" style="background:#2a73ad"></i>', nbc:'<i class="sq" style="background:#fd7e14"></i>', nbd:'<i class="sq" style="background:#e03131"></i>', nbf:'<i class="sq" style="background:#ffd43b"></i>', ntr:'<i class="ln" style="border-top:3px solid #e0701f"></i>',
   nrv:'<i class="sq" style="background:#a6a39b"></i>', nmr:'<i class="sq" style="background:#0b7285">~</i>', npv:'<i class="sq" style="background:#0d2233">P</i>'
 };
 
@@ -101,6 +101,11 @@ function nitInit(){
   (AR.p || []).forEach(([la, lo, n, dias, ult, rua]) => L.circleMarker([la, lo], {pane: 'nit', radius: Math.min(16, 5 + dias * 1.6), color: '#0b3d91', weight: 1.5, fillColor: '#1971c2', fillOpacity: .35})
     .bindTooltip(`<b>Ponto de alagamento recorrente</b><br>${NESC(rua || 'via sem nome')}<br>${n} relatos em ${dias} dias diferentes · último em ${NESC(ult.slice(8, 10) + '/' + ult.slice(5, 7) + ' ' + ult.slice(11))}<span class="sub">Relatos do Waze acumulados pelo painel desde ${NESC((AR.ini || '').split('-').reverse().join('/'))}. Cada ponto reúne uma área de cerca de 150 m.</span>`, {className: 'tt', direction: 'top'}).addTo(gq));
   regLayer('nar', gq);
+  const gA = L.layerGroup();
+  (N.ar?.e || []).forEach(e => { if (e.la == null) return; const c = e.ok ? (IQC[e.cl] || '#868e96') : '#a6a39b';
+    nPin(e.la, e.lo, `<svg width="20" height="20" viewBox="0 0 20 20"><rect x="2" y="2" width="16" height="16" rx="4" fill="${c}" stroke="#fff" stroke-width="2"/><text x="10" y="14" font-size="9" text-anchor="middle" fill="#fff" font-weight="700">ar</text></svg>`, [20, 20])
+      .bindTooltip(nArTip(e), {className: 'tt', direction: 'top'}).addTo(gA); });
+  regLayer('nqr', gA);
   const gt = L.layerGroup();
   (N.waze?.t || []).forEach(t => { if (t.c) L.polyline(t.c, {pane: 'nitl', color: (t.lvl || 0) >= 4 ? '#c92a2a' : '#e0701f', weight: 4, opacity: .85})
     .bindTooltip(`<b>${NESC(t.rua || 'Trecho')}</b><br>${t.vel != null ? 'Velocidade ' + nbr(t.vel, 0) + ' km/h' : ''}${t.atr != null ? ' · atraso ' + nbr(t.atr / 60, 0) + ' min' : ''}`, {className: 'tt', sticky: true}).addTo(gt); });
@@ -159,6 +164,20 @@ function nitKpis(){
 
 // ---------------------------------------------------------------- abas
 function nRowGo(sel){ document.querySelectorAll(sel).forEach(r => r.onclick = () => nitGo(r.dataset.la, r.dataset.lo, +r.dataset.z || 16)); }
+// Qualidade do ar oficial (SMDCG e INEA): classificação como publicada pelo órgão.
+const IQC = {'Boa': '#2b8a57', 'Moderada': '#d4a514', 'Ruim': '#e8590c', 'Muito Ruim': '#c92a2a', 'Péssima': '#7048e8'};
+function nArTip(e){
+  const P = e.p ? Object.entries({MP10: e.p.mp10, 'MP2,5': e.p.mp25, 'O₃': e.p.o3, CO: e.p.co, 'NO₂': e.p.no2, 'SO₂': e.p.so2}).filter(([, v]) => v != null).map(([k, v]) => k + ' ' + nbr(v, 1)).join(' · ') : '';
+  return `<b>Qualidade do ar · ${NESC(e.n)}</b> (${e.org === 'INEA' ? 'INEA, rede estadual' : 'Defesa Civil de Niterói'})${e.loc ? '<br>' + NESC(e.loc) : ''}<br>` +
+    (e.ok ? `IQAr <b>${NESC(e.cl)}</b>${e.v != null ? ' (' + nbr(e.v, 0) + ')' : ''}${e.pol ? ' · poluente ' + NESC(e.pol) : ''}` : `<b>Leitura desconsiderada</b>: ${NESC(e.obs)}${e.cl ? ' (publicado: ' + NESC(e.cl) + ')' : ''}`) +
+    `<br>${e.t ? 'Leitura ' + NESC(e.t) : ''}${P ? `<span class="sub">${P} (µg/m³; CO em ppm)</span>` : ''}`;
+}
+function nArHtml(){
+  const A = D.nit.ar; if (!A || !A.e?.length) return '';
+  return `<div class="blk"><h3>Qualidade do ar · estações oficiais</h3>` + A.e.map(e => `<div class="rcard" style="border-left-color:${e.ok ? IQC[e.cl] || '#868e96' : '#a6a39b'}"${e.la != null ? ` data-la="${e.la}" data-lo="${e.lo}"` : ''}><div class="h"><span>${NESC(e.n)} <span class="note">${e.org}</span></span><span class="rb" style="background:${e.ok ? IQC[e.cl] || '#868e96' : '#a6a39b'}">${e.ok ? NESC(e.cl) : 'desconsiderada'}</span></div>
+    <div class="note">${e.ok ? `IQAr ${e.v != null ? nbr(e.v, 0) : ''}${e.pol ? ', poluente ' + NESC(e.pol) : ''}` : NESC(e.obs)}${e.t ? ' · leitura ' + NESC(e.t) : ''}${e.loc ? ' · ' + NESC(e.loc) : ''}</div></div>`).join('') +
+    `<p class="note">${NESC(A.fonte)} Leitura da SMDCG com mais de 3 h, ou com valor impossível no ar ambiente, fica de fora e aparece em cinza. A página da SMDCG avisa que algumas estações estão em teste e calibração.</p></div>`;
+}
 function renderNit(){
   const N = D.nit; if (!N) return;
   const t = N.tempo || {}, e = t.estagio || {}, P = NPER[nPer];
@@ -168,6 +187,7 @@ function renderNit(){
     <div class="blk"><h3>Leitura da situação · ${NESC(N.gerado_txt || '')}</h3><ul style="margin:0;padding-left:18px">${(N.leitura || []).map(([a, b]) => `<li style="margin:3px 0"><b>${NESC(a)}</b> ${NESC(b)}</li>`).join('')}</ul>
       <div style="margin-top:8px"><button class="btn2" id="nCp">Copiar boletim de Niterói (WhatsApp)</button> <span class="note" id="nCpm"></span></div></div>
     <div class="blk"><h3>Avisos da Defesa Civil de Niterói</h3>${av.length ? av.map(a => `<p style="margin:4px 0"><b>${NESC(a.tit)}</b>${a.nivel ? ` · ${NESC(a.tit2 || '')}: ${NESC(a.nivel)}` : ''}<br><span class="note">${NESC(a.desc)}</span></p>`).join('') : '<p class="note">Sem aviso publicado.</p>'}</div>
+    ${nArHtml()}
     <div class="blk"><h3>Previsão da meteorologia da SMDCG</h3><p><b>Hoje.</b> ${NESC(t.hoje || '—').replace(/\n+/g, ' ')}</p><p style="margin-top:4px"><b>Próximos dias.</b> ${NESC(t.amanha || '—').replace(/(pulalinha|\n)+/g, '<br>')}</p></div>
     <div class="blk"><h3>Estações acima das referências</h3>${(N.crit || []).length ? N.crit.map(c => `<p><b>${NESC(c.n)}</b>: ${NESC(c.c.join(', '))}</p>`).join('') : '<p class="note">Nenhuma.</p>'}
       <p class="note" style="margin-top:4px">Referências provisórias: ${N.cfg?.h1_alto} mm/1 h, ${N.cfg?.h24_alto} mm/24 h, ${N.cfg?.h96_alto} mm/96 h. Ajustar ao protocolo de sirenes da SMDCG.</p></div>
@@ -177,7 +197,7 @@ function renderNit(){
     <div class="blk"><h3>Estações de nível de rio e canal (SMDCG)</h3>${(N.pluv?.rios || []).map(r => `<p>${NESC(r.n)} <span class="note">${r.age > 180 ? 'sem dado recente, última leitura ' + NESC(r.t) : 'leitura ' + NESC(r.t)}</span></p>`).join('') || '<p class="note">Nenhuma.</p>'}</div>`;
   $('nCp').onclick = () => navigator.clipboard.writeText(N.wpp || '').then(() => $('nCpm').textContent = 'Copiado.', () => $('nCpm').textContent = 'Não foi possível copiar.');
   $('v-nit').querySelectorAll('th[data-np]').forEach(th => th.onclick = () => nSetPer(+th.dataset.np));
-  nRowGo('#v-nit tr.row');
+  nRowGo('#v-nit tr.row'); nRowGo('#v-nit .rcard[data-la]');
 }
 function renderNitSir(){
   const N = D.nit, S = N.sir || [], on = S.filter(nSirOn), A = N.apoio || [];
@@ -400,6 +420,7 @@ const LDESC = {
   nsr: 'As 37 sirenes da Defesa Civil de Niterói. Vermelho: fora de "desmobilizada" (acionada).',
   nap: 'Pontos de apoio da Defesa Civil de Niterói, para onde os moradores vão quando a sirene toca.',
   nnd: 'Núcleos Comunitários de Defesa Civil (NUDECs) cadastrados pela SMDCG.',
+  nqr: 'Estações oficiais de qualidade do ar em Niterói: Defesa Civil de Niterói (Cafubá, São João e Horto do Fonseca, quando publicadas) e INEA (Caio Martins). Cor pela classificação do IQAr publicada pelo órgão; cinza quando a leitura está desatualizada ou com valor impossível.',
   nar: 'Pontos onde o Waze registrou alagamento em pelo menos 2 dias diferentes, desde 03/12/2026. O tamanho cresce com o número de dias.',
   nwz: 'Relatos de motoristas no Waze (alagamento, via fechada, obstáculo, acidente), publicados pela Prefeitura. Sem confirmação; os antigos ficam apagados.',
   ntr: 'Trechos com trânsito lento ou parado segundo o Waze.',

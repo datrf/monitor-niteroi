@@ -530,7 +530,7 @@ table.ht{width:100%;table-layout:fixed}table.ht td,table.ht th{padding:6px 8px;w
 <script src="risk/risk.js?v=4"></script>
 <script src="risk/tools.js"></script>
 <script src="fogo/fogo.js"></script>
-<script src="nit.js?v=14"></script>
+<script src="nit.js?v=15"></script>
 <script>
 // No celular, o conteúdo das dicas (tooltips) vira um cartão fixo ao tocar.
 (function(){
@@ -578,7 +578,7 @@ let mode = 'hid', selMun = null, munLayers = {}, fillOp = 0.7;
 const LY = {};      // id -> {layer, on, minZoom}
 const LDEF = [
   ['Niterói · risco por bairro (estimativa do painel)', [['nbp','Chuva prevista por bairro (Open-Meteo)',false],['nbc','Chuva e alagamento por bairro',false],['nbd','Deslizamento por bairro',false],['nbf','Incêndio em vegetação por bairro',false]]],
-  ['Niterói · Defesa Civil', [['npl','Pluviômetros da Defesa Civil de Niterói',true],['nsr','Sirenes de Niterói (SMDCG)',true],['nap','Pontos de apoio',false,12],['nnd','NUDECs',false,12],['nwz','Alertas do Waze (alagamento, via fechada)',true],['nar','Alagamentos recorrentes (histórico do Waze)',true],['ntr','Trânsito lento (Waze)',false],['nrv','Estações de nível de rio (SMDCG)',false],['nmr','Mar e ressaca (previsão)',true],['npv','Previsão por região de Niterói',false]]],
+  ['Niterói · Defesa Civil', [['npl','Pluviômetros da Defesa Civil de Niterói',true],['nsr','Sirenes de Niterói (SMDCG)',true],['nap','Pontos de apoio',false,12],['nnd','NUDECs',false,12],['nwz','Alertas do Waze (alagamento, via fechada)',true],['nar','Alagamentos recorrentes (histórico do Waze)',true],['nqr','Qualidade do ar (SMDCG e INEA)',true],['ntr','Trânsito lento (Waze)',false],['nrv','Estações de nível de rio (SMDCG)',false],['nmr','Mar e ressaca (previsão)',true],['npv','Previsão por região de Niterói',false]]],
   ['Base', [['osm','Mapa de ruas (OpenStreetMap)',true],['base','Continente, estados vizinhos e oceano',true],['topo','Relevo e curvas de nível (OpenTopoMap)',false]]],
   ['Limites', [['munl','Limites municipais',true],['munn','Nomes dos municípios',true,8.5],['rhl','Limites das regiões hidrográficas',true],['rhn','Nomes das regiões hidrográficas',false,7.4]]],
   ['Hidrografia', [['rvm','Rios principais (traçado modelado)',true],['rvc','Rios costeiros (esquemático)',true],['rvb','Afluentes sem nome',true],['rvn','Nomes dos rios',false,8]]],
