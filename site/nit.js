@@ -56,7 +56,7 @@ window.NSW = {
   osm:'<i class="sq" style="background:#e8e3d8;border:1px solid #b9b3a6"></i>',
   npl:'<i class="dt" style="background:#2a73ad"></i>', nsr:'<span style="color:#6b7f8e;font-size:12px;line-height:1">▲</span>',
   nap:'<i class="sq" style="background:#2b8a57">+</i>', nnd:'<i class="dt" style="background:#7048e8;width:8px;height:8px"></i>',
-  nwz:'<i class="dt" style="background:#1971c2"></i>', nbp:'<i class="sq" style="background:#2a73ad"></i>', nbc:'<i class="sq" style="background:#fd7e14"></i>', nbd:'<i class="sq" style="background:#e03131"></i>', nbf:'<i class="sq" style="background:#ffd43b"></i>', ntr:'<i class="ln" style="border-top:3px solid #e0701f"></i>',
+  nar:'<i class="dt" style="background:rgba(25,113,194,.35);border:1.5px solid #0b3d91"></i>', nwz:'<i class="dt" style="background:#1971c2"></i>', nbp:'<i class="sq" style="background:#2a73ad"></i>', nbc:'<i class="sq" style="background:#fd7e14"></i>', nbd:'<i class="sq" style="background:#e03131"></i>', nbf:'<i class="sq" style="background:#ffd43b"></i>', ntr:'<i class="ln" style="border-top:3px solid #e0701f"></i>',
   nrv:'<i class="sq" style="background:#a6a39b"></i>', nmr:'<i class="sq" style="background:#0b7285">~</i>', npv:'<i class="sq" style="background:#0d2233">P</i>'
 };
 
@@ -97,6 +97,10 @@ function nitInit(){
   (N.waze?.a || []).forEach(a => L.circleMarker([a.la, a.lo], {pane: 'nit', radius: (a.tp === 'alagamento' ? 8 : 5) - (a.rec ? 0 : 2), color: '#fff', weight: 1.5, fillColor: WZC[a.tp] || '#868e96', fillOpacity: a.rec ? .95 : .4})
     .bindTooltip(`<b>Waze: ${NESC(a.tp)}</b>${a.rec ? '' : ' (relato antigo)'}<br>${NESC(a.rua || 'via sem nome')}${a.nit ? '' : ' · fora de Niterói'}<br>${NESC(a.sub || '')} · desde ${NESC(a.t || '?')}<br><span class="sub">relato de usuário, sem confirmação</span>`, {className: 'tt', direction: 'top'}).addTo(gw));
   regLayer('nwz', gw);
+  const gq = L.layerGroup(), AR = N.alagrec || {};
+  (AR.p || []).forEach(([la, lo, n, dias, ult, rua]) => L.circleMarker([la, lo], {pane: 'nit', radius: Math.min(16, 5 + dias * 1.6), color: '#0b3d91', weight: 1.5, fillColor: '#1971c2', fillOpacity: .35})
+    .bindTooltip(`<b>Ponto de alagamento recorrente</b><br>${NESC(rua || 'via sem nome')}<br>${n} relatos em ${dias} dias diferentes · último em ${NESC(ult.slice(8, 10) + '/' + ult.slice(5, 7) + ' ' + ult.slice(11))}<span class="sub">Relatos do Waze acumulados pelo painel desde ${NESC((AR.ini || '').split('-').reverse().join('/'))}. Cada ponto reúne uma área de cerca de 150 m.</span>`, {className: 'tt', direction: 'top'}).addTo(gq));
+  regLayer('nar', gq);
   const gt = L.layerGroup();
   (N.waze?.t || []).forEach(t => { if (t.c) L.polyline(t.c, {pane: 'nitl', color: (t.lvl || 0) >= 4 ? '#c92a2a' : '#e0701f', weight: 4, opacity: .85})
     .bindTooltip(`<b>${NESC(t.rua || 'Trecho')}</b><br>${t.vel != null ? 'Velocidade ' + nbr(t.vel, 0) + ' km/h' : ''}${t.atr != null ? ' · atraso ' + nbr(t.atr / 60, 0) + ' min' : ''}`, {className: 'tt', sticky: true}).addTo(gt); });
@@ -144,7 +148,7 @@ function nitKpis(){
   const it = [[`<span style="background:${nEstCol(e.n)};color:#fff;padding:0 7px;border-radius:3px">${NESC(e.n || '?')}</span>`, 'Estágio'],
     [k.h1 ? nbr(k.h1[1]) : '—', 'mm em 1 h'], [k.h24 ? nbr(k.h24[1]) : '—', 'mm em 24 h'], [k.h96 ? nbr(k.h96[1]) : '—', 'mm em 96 h'],
     [k.sir ?? '—', 'Sirenes tocando'], [k.alag ?? '—', `Alagam. Waze ${C.waze_recente_h || 3} h`],
-    [k.onda != null ? nbr(k.onda) + ' m' : '—', 'Onda máx.']];
+    [k.onda != null ? nbr(k.onda) + ' m' : '—', 'Onda máx.'], ['<span id="nExp">…</span>', '<span id="nExpL">expostos em alerta</span>']];
   if (window.NIT_ONLY !== false) $('kpis').innerHTML = '';
   $('kpis').insertAdjacentHTML('afterbegin', `<div class="kgrp" style="margin-left:auto"><div class="kh">Niterói · Defesa Civil</div><div class="kr">${it.map(([v, l]) =>
     `<div class="kpi"><div class="v num">${v}</div><div class="l">${l}</div></div>`).join('')}</div></div>`);
@@ -194,6 +198,9 @@ function renderNitTra(){
   const item = a => `<div class="mini" data-la="${a.la}" data-lo="${a.lo}"${a.rec ? '' : ' style="opacity:.6"'}><span class="sd" style="background:${WZC[a.tp]}"></span><div><b>${NESC(a.rua || 'Via sem nome')}</b>${a.nit ? '' : ' <span class="rb" style="background:#6b7f8e">fora de Niterói</span>'}<div class="sr">${NESC(a.sub || '')} · desde ${NESC(a.t || '?')}</div></div></div>`;
   const grp = (X, tit) => `<div class="blk"><h3>${tit}</h3>` + (X.length ? ord.map(k => { const x = X.filter(a => a.tp === k); return x.length ? `<p style="margin:8px 0 2px"><b>${k}</b> · ${x.length}</p>` + x.map(item).join('') : ''; }).join('') : '<p class="note">Nenhum.</p>') + '</div>';
   $('v-ntr').innerHTML = grp(A.filter(a => a.rec), `Alertas do Waze · últimas ${RH} h`) + grp(A.filter(a => !a.rec), `Ainda abertos no Waze · de ${RH} a 24 h atrás`) +
+    (() => { const AR = N.alagrec || {}, P = AR.p || []; return `<div class="blk"><h3>Pontos de alagamento recorrentes · ${P.length}</h3>` +
+      (P.length ? P.slice(0, 20).map(([la, lo, n, dias, ult, rua]) => `<div class="mini" data-la="${la}" data-lo="${lo}"><span class="sd" style="background:#1971c2"></span><div><b>${NESC(rua || 'via sem nome')}</b><div class="sr">${n} relatos em ${dias} dias · último ${NESC(ult.slice(8, 10) + '/' + ult.slice(5, 7))}</div></div></div>`).join('') : '<p class="note">Ainda sem ponto repetido em dias diferentes.</p>') +
+      `<p class="note">${NESC(AR.fonte || '')}. ${AR.n || 0} relatos acumulados. Ligue "Alagamentos recorrentes" nas camadas.</p></div>`; })() +
     `<div class="blk"><h3>Trânsito lento ou parado · ${T.length} trecho(s)</h3><p class="note">Ligue "Trânsito lento (Waze)" nas camadas. Relatos de usuários do Waze, publicados pela Prefeitura, sem confirmação; um alerta antigo pode continuar aberto depois que a água baixou. Buracos e perigos genéricos são omitidos.</p></div>`;
   nRowGo('#v-ntr .mini');
 }
@@ -309,6 +316,7 @@ function nbStyle(b, k){
   return {pane: 'nitb', color: '#495057', weight: .8, fillColor: c, fillOpacity: NB.mode === 'agora' && r.n === 0 ? .25 : .55}; }
 function nbDraw(){
   if (!NB.B) return;
+  nbExp();
   Object.keys(NBH).forEach(k => { const g = NB[k]; g.clearLayers();
     NB.B.b.forEach(b => L.geoJSON(b.g, {style: () => nbStyle(b, k)}).bindTooltip(() => k === 'nbp' ? nbpTip(b) : nbTip(b, k), {className: 'tt', sticky: true}).addTo(g)); });
   renderNitBai();
@@ -320,6 +328,23 @@ function nitBairros(){
   // camadas de bairro são exclusivas entre si
   const prev = window.setLayer;
   window.setLayer = function(id, on){ if (on && NBH[id]) Object.keys(NBH).forEach(k => { if (k !== id && LY[k] && LY[k].on) prev(k, false); }); return prev.apply(this, arguments); };
+}
+// pessoas expostas agora: moradores de setores de risco alto ou muito alto (deslizamento ou inundação)
+// nos bairros em alerta ou alerta máximo; idosos e crianças proporcionais à população exposta
+function nbExp(){
+  const el = document.getElementById('nExp'); if (!el || !NB.B) return;
+  let p = 0, c9 = 0, i70 = 0; const bs = [];
+  NB.B.b.forEach(b => {
+    const d = nbLevel(b, 'nbd'), c = nbLevel(b, 'nbc'); let e = 0;
+    if ((d.n ?? 0) >= 2) e = Math.max(e, (b.d4 || 0) + (b.d5 || 0));
+    if ((c.n ?? 0) >= 2) e = Math.max(e, (b.n4 || 0) + (b.n5 || 0));
+    if (e > 0) { p += e; const f = b.pes ? e / b.pes : 0; c9 += b.c9 * f; i70 += b.i70 * f; bs.push([b.n, e]); }
+  });
+  bs.sort((a, b) => b[1] - a[1]);
+  el.textContent = p ? nbr(p, 0) : '0';
+  const k = el.closest('.kpi');
+  if (k) k.title = p ? `Moradores em setor de risco alto ou muito alto (CEPEDEC) nos ${bs.length} bairros em alerta pela estimativa do painel: cerca de ${nbr(i70, 0)} idosos 70+ e ${nbr(c9, 0)} crianças até 9 anos. Maiores: ${bs.slice(0, 5).map(([n, e]) => n + ' ' + nbr(e, 0)).join(', ')}. Estimativa, não é nível oficial.` : 'Nenhum bairro em alerta pela estimativa do painel.';
+  NB.exp = {p, c9, i70, bs};
 }
 function nbSetMode(m){ NB.mode = m; document.querySelectorAll('[data-nbm]').forEach(x => x.classList.toggle('on', x.dataset.nbm === m)); nbDraw(); }
 function renderNitBai(){
@@ -353,6 +378,7 @@ const LDESC = {
   nsr: 'As 37 sirenes da Defesa Civil de Niterói. Vermelho: fora de "desmobilizada" (acionada).',
   nap: 'Pontos de apoio da Defesa Civil de Niterói, para onde os moradores vão quando a sirene toca.',
   nnd: 'Núcleos Comunitários de Defesa Civil (NUDECs) cadastrados pela SMDCG.',
+  nar: 'Pontos onde o Waze registrou alagamento em pelo menos 2 dias diferentes, desde 03/12/2026. O tamanho cresce com o número de dias.',
   nwz: 'Relatos de motoristas no Waze (alagamento, via fechada, obstáculo, acidente), publicados pela Prefeitura. Sem confirmação; os antigos ficam apagados.',
   ntr: 'Trechos com trânsito lento ou parado segundo o Waze.',
   nrv: 'Estações de nível de rio e canal da SMDCG. Cinza: sem leitura recente.',

@@ -403,6 +403,19 @@ def hosp_nat(d):
     d['hosp_nat'] = nat
     STATUS['natureza dos hospitais (CNES)'] = f'ok ({len(nat)} de {len(H)} classificados pelo CNES, {novos} novos)'
 
+MARE_PDF = {
+    '2026': 'https://www.marinha.mil.br/chm/sites/www.marinha.mil.br.chm/files/dados_de_mare/40%20-%20PORTO%20DO%20RIO%20DE%20JANEIRO%20-%20I%20FISCAL%20-%20130%20-%20132.pdf',
+    '2027': 'https://www.marinha.mil.br/chm/sites/www.marinha.mil.br.chm/files/dados_de_mare/40%20-%20PORTO%20DO%20R.%20DE%20JANEIRO%20-%20I%20FISCAL%20%28EST.%20DO%20R%20DE%20JANEIRO%29%20-%202027%20-%2020102026_0.pdf'}
+@source('tábua de marés DHN (Ilha Fiscal)')
+def mare_pdf(d):
+    """Baixa uma vez as tábuas oficiais da Marinha (DHN) do Porto do Rio de Janeiro, Ilha Fiscal, a estação de referência da Baía de Guanabara."""
+    os.makedirs(os.path.join(ROOT, 'data', 'mare'), exist_ok=True); msg = []
+    for ano, url in MARE_PDF.items():
+        f = os.path.join(ROOT, 'data', 'mare', f'ilha-fiscal-{ano}.pdf')
+        if os.path.exists(f) and os.path.getsize(f) > 10000: msg.append(f'{ano} ok'); continue
+        r = get(url); open(f, 'wb').write(r.content); msg.append(f'{ano} baixado ({len(r.content)} bytes)')
+    return '; '.join(msg)
+
 HIST = os.path.join(ROOT, 'data')
 def historico(d, est):
     """Guarda no repositório (dados públicos): leituras dos pluviômetros da SMDCG e retrato do bloco de Niterói."""
@@ -419,6 +432,32 @@ def historico(d, est):
             with open(f, 'a', encoding='utf-8') as fh:
                 fh.write(json.dumps({'t': f'{NOW:%Y}/{ts}', 'c': NOW.strftime('%Y-%m-%d %H:%M'),
                                      'v': {s['n']: s['v'][1:] for s in st}}, ensure_ascii=False, separators=(',', ':')) + '\n')
+    # alagamentos relatados no Waze em Niterói: histórico (um registro por relato) e pontos recorrentes
+    fw = os.path.join(HIST, 'hist', 'waze-alag.jsonl'); seen = set(); H = []
+    if os.path.exists(fw):
+        for line in open(fw, encoding='utf-8'):
+            try: r = json.loads(line); H.append(r); seen.add((r['d'], r['h'], round(r['la'], 4), round(r['lo'], 4)))
+            except Exception: pass
+    novos = []
+    for a in (d.get('waze') or {}).get('a', []):
+        if a.get('tp') != 'alagamento' or not a.get('nit') or not a.get('t'): continue
+        t = a['t']; r = dict(d=f"{NOW:%Y}-{t[3:5]}-{t[:2]}", h=t[6:8] + ':' + t[9:11], la=round(a['la'], 5), lo=round(a['lo'], 5), rua=a.get('rua'), sub=a.get('sub'))
+        k = (r['d'], r['h'], round(r['la'], 4), round(r['lo'], 4))
+        if k not in seen: seen.add(k); novos.append(r); H.append(r)
+    if novos:
+        with open(fw, 'a', encoding='utf-8') as fh:
+            for r in novos: fh.write(json.dumps(r, ensure_ascii=False, separators=(',', ':')) + '\n')
+    lim = (NOW - dt.timedelta(days=180)).strftime('%Y-%m-%d'); C = {}
+    for r in H:
+        if r['d'] < lim: continue
+        k = (round(r['la'] / .0015), round(r['lo'] / .0015)); c = C.setdefault(k, dict(n=0, dias=set(), ruas={}, la=0, lo=0, ult=''))
+        c['n'] += 1; c['dias'].add(r['d']); c['la'] += r['la']; c['lo'] += r['lo']; c['ult'] = max(c['ult'], r['d'] + ' ' + r['h'])
+        if r.get('rua'): c['ruas'][r['rua']] = c['ruas'].get(r['rua'], 0) + 1
+    rec = [[round(c['la'] / c['n'], 5), round(c['lo'] / c['n'], 5), c['n'], len(c['dias']), c['ult'], max(c['ruas'], key=c['ruas'].get) if c['ruas'] else None]
+           for c in C.values() if len(c['dias']) >= 2]
+    rec.sort(key=lambda x: (-x[3], -x[2]))
+    d['alagrec'] = dict(p=rec, ini=min((r['d'] for r in H), default=None), n=len(H), ts=NOW.strftime('%d/%m/%Y %H:%M'),
+                        fonte='Relatos de alagamento do Waze em Niterói publicados pela Prefeitura, acumulados pelo painel desde 03/12/2026; ponto = área de cerca de 150 m')
     snap = dict(d); snap['gerado'] = NOW.strftime('%Y-%m-%d %H:%M')
     snap['estadual'] = {k: est.get(k) for k in ('plu', 'sirenes', 'focos', 'inmet', 'inmet_txt', 'cemaden') if k in est}
     if snap['estadual'].get('plu'): snap['estadual']['plu'] = {'ts': est['plu'].get('ts'), 'st': [x for x in est['plu']['st'] if x[2] == 'Niterói']}
@@ -436,7 +475,7 @@ def main():
     except Exception as e:
         STATUS['monitor estadual'] = 'falhou: ' + str(e)[:100]; log('FAIL estadual', repr(e))
         EST = {k: v for k, v in prev.items() if k not in ('nit',)}
-    for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, prevbairro, vizinhos): fn(d)
+    for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, prevbairro, mare_pdf, vizinhos): fn(d)
     # hosp_nat(d)  # consulta ao CNES desativada: a API não respondeu a partir do servidor; vale a classificação pelo nome (site/nit.js)
     try: leitura(d); STATUS['leitura automática'] = 'ok'
     except Exception as e: STATUS['leitura automática'] = 'falhou: ' + str(e)[:100]; log('FAIL leitura', repr(e))
