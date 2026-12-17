@@ -507,14 +507,14 @@ table.ht{width:100%;table-layout:fixed}table.ht td,table.ht th{padding:6px 8px;w
   <aside id="side">
     <div class="grab" id="grab" title="Arraste para cima ou para baixo"></div>
     <div class="tabs" id="tabs">
-      <button class="tab on" data-v="v-nit">Niterói</button><button class="tab" data-v="v-nsa">Sirenes e apoio</button><button class="tab" data-v="v-ntr">Trânsito</button><button class="tab" data-v="v-nmr">Ressaca</button><button class="tab" data-v="v-nvz">Apoio</button>
+      <button class="tab on" data-v="v-nit">Niterói</button><button class="tab" data-v="v-nba">Bairros</button><button class="tab" data-v="v-nsa">Sirenes e apoio</button><button class="tab" data-v="v-ntr">Trânsito</button><button class="tab" data-v="v-nmr">Ressaca</button><button class="tab" data-v="v-nvz">Apoio</button>
       <button class="tab" data-v="v-st">Estações</button>
       <button class="tab" data-v="v-bo">Boletim</button><button class="tab" data-v="v-imp">Impacto</button><button class="tab" data-v="v-ch">Chuva</button><button class="tab" data-v="v-cal">Calor</button><button class="tab" data-v="v-ven">Vento</button><button class="tab" data-v="v-mar">Mar</button><button class="tab" data-v="v-abr">Abrigos</button>
       <button class="tab" data-v="v-mu">Municípios</button>
       <button class="tab" data-v="v-rv">Bacias</button>
       <button class="tab" data-v="v-doc">Fontes</button>
     </div>
-    <div class="view on" id="v-nit"></div><div class="view" id="v-nsa"></div><div class="view" id="v-ntr"></div><div class="view" id="v-nmr"></div><div class="view" id="v-nvz"></div>
+    <div class="view on" id="v-nit"></div><div class="view" id="v-nba"></div><div class="view" id="v-nsa"></div><div class="view" id="v-ntr"></div><div class="view" id="v-nmr"></div><div class="view" id="v-nvz"></div>
     <div class="view" id="v-st"></div>
     <div class="view" id="v-rv"></div>
     <div class="view" id="v-bo"></div><div class="view" id="v-imp"></div><div class="view" id="v-ch"></div><div class="view" id="v-cal"></div><div class="view" id="v-ven"></div><div class="view" id="v-mar"></div><div class="view" id="v-abr"></div>
@@ -530,7 +530,7 @@ table.ht{width:100%;table-layout:fixed}table.ht td,table.ht th{padding:6px 8px;w
 <script src="risk/risk.js?v=4"></script>
 <script src="risk/tools.js"></script>
 <script src="fogo/fogo.js"></script>
-<script src="nit.js?v=9"></script>
+<script src="nit.js?v=10"></script>
 <script>
 // No celular, o conteúdo das dicas (tooltips) vira um cartão fixo ao tocar.
 (function(){
@@ -577,6 +577,7 @@ const RDESC = {
 let mode = 'hid', selMun = null, munLayers = {}, fillOp = 0.7;
 const LY = {};      // id -> {layer, on, minZoom}
 const LDEF = [
+  ['Niterói · risco por bairro (estimativa do painel)', [['nbc','Chuva e alagamento por bairro',false],['nbd','Deslizamento por bairro',false],['nbf','Incêndio em vegetação por bairro',false]]],
   ['Niterói · Defesa Civil', [['npl','Pluviômetros da Defesa Civil de Niterói',true],['nsr','Sirenes de Niterói (SMDCG)',true],['nap','Pontos de apoio',false,12],['nnd','NUDECs',false,12],['nwz','Alertas do Waze (alagamento, via fechada)',true],['ntr','Trânsito lento (Waze)',false],['nrv','Estações de nível de rio (SMDCG)',false],['nmr','Mar e ressaca (previsão)',true],['npv','Previsão por região de Niterói',false]]],
   ['Base', [['osm','Mapa de ruas (OpenStreetMap)',true],['base','Continente, estados vizinhos e oceano',true],['topo','Relevo e curvas de nível (OpenTopoMap)',false]]],
   ['Limites', [['munl','Limites municipais',true],['munn','Nomes dos municípios',true,8.5],['rhl','Limites das regiões hidrográficas',true],['rhn','Nomes das regiões hidrográficas',false,7.4]]],
@@ -875,6 +876,7 @@ function init(){
     if (b.dataset.v === 'v-ven') { if (mode !== 'gust') setMode('gust'); if (LY.wind && !LY.wind.on) setLayer('wind', true); }
     if (b.dataset.v === 'v-bo' && mode !== 'vin') setMode('vin');
     if (b.dataset.v === 'v-imp' && LY.imp && !LY.imp.on) setLayer('imp', true);
+    if (b.dataset.v === 'v-nba' && !['nbc','nbd','nbf'].some(k => LY[k].on)) setLayer('nbc', true);
     if (b.dataset.v === 'v-ntr' && !LY.nwz.on) setLayer('nwz', true);
     if (b.dataset.v === 'v-nsa' && !LY.nsr.on) setLayer('nsr', true);
     if (b.dataset.v === 'v-nmr' && !LY.nmr.on) setLayer('nmr', true);

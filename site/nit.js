@@ -56,7 +56,7 @@ window.NSW = {
   osm:'<i class="sq" style="background:#e8e3d8;border:1px solid #b9b3a6"></i>',
   npl:'<i class="dt" style="background:#2a73ad"></i>', nsr:'<span style="color:#6b7f8e;font-size:12px;line-height:1">▲</span>',
   nap:'<i class="sq" style="background:#2b8a57">+</i>', nnd:'<i class="dt" style="background:#7048e8;width:8px;height:8px"></i>',
-  nwz:'<i class="dt" style="background:#1971c2"></i>', ntr:'<i class="ln" style="border-top:3px solid #e0701f"></i>',
+  nwz:'<i class="dt" style="background:#1971c2"></i>', nbc:'<i class="sq" style="background:#fd7e14"></i>', nbd:'<i class="sq" style="background:#e03131"></i>', nbf:'<i class="sq" style="background:#ffd43b"></i>', ntr:'<i class="ln" style="border-top:3px solid #e0701f"></i>',
   nrv:'<i class="sq" style="background:#a6a39b"></i>', nmr:'<i class="sq" style="background:#0b7285">~</i>', npv:'<i class="sq" style="background:#0d2233">P</i>'
 };
 
@@ -113,6 +113,7 @@ function nitInit(){
   (N.prev?.pts || []).forEach(p => nPin(p.la, p.lo, `<div style="background:#0d2233;color:#fff;border-radius:4px;padding:2px 6px;font:600 11px Inter,sans-serif;white-space:nowrap">${nbr(p.p24, 0)} mm · ${p.gust} km/h</div>`, [96, 20])
     .bindTooltip(`<b>${NESC(p.n)}</b> (previsão Open-Meteo)<br>Pico ${nbr(p.p4)} mm em 4 h a partir de ${NESC(p.p4t)}<br>24 h ${nbr(p.p24)} mm · 48 h ${nbr(p.p48)} mm<br>Rajada ${p.gust} km/h (${NESC(p.gt)}) · sensação ${nbr(p.hi, 0)} °C`, {className: 'tt', direction: 'top'}).addTo(gp));
   regLayer('npv', gp);
+  nitBairros();
 }
 function nDrawPlu(){
   const N = D.nit, P = NPER[nPer]; nPluL.clearLayers();
@@ -214,7 +215,7 @@ function renderNitViz(){
     `<div class="note" style="padding:10px 16px">Lista de apoio: quartéis de Niterói, São Gonçalo, Maricá, Itaboraí e os do Rio mais próximos, com a situação de cada um no monitor estadual. O tempo de deslocamento vem da matriz de rotas do monitor estadual (só unidades com GRD). Clique num quartel de Niterói para ver o detalhe. Unidades especializadas só com ordem superior.</div>`;
   $('v-nvz').querySelectorAll('tr.row[data-c]').forEach(r => r.onclick = () => showObm(r.dataset.c));
 }
-function nitRender(){ if (!D.nit) return; renderNit(); renderNitSir(); renderNitTra(); renderNitMar(); renderNitViz(); }
+function nitRender(){ if (!D.nit) return; renderNitBai(); renderNit(); renderNitSir(); renderNitTra(); renderNitMar(); renderNitViz(); }
 
 // ---------------------------------------------------------------- foco: alertas e monitoramento só de Niterói
 // Filtra os dados estaduais antes de montar o painel; as abas estaduais passam a mostrar só Niterói.
@@ -240,4 +241,87 @@ function nitFilter(){
     I.hid = (I.hid || []).filter(h => h.mun === NM); I.geo = (I.geo || []).filter(h => h.mun === NM);
     I.tot = {expP: I.chuva.reduce((a, z) => a + (z.expP || 0), 0), ridP: I.chuva.reduce((a, z) => a + (z.ridP || 0), 0), rinP: I.chuva.reduce((a, z) => a + (z.rinP || 0), 0),
              nfcu: I.chuva.reduce((a, z) => a + (z.nfcu || 0), 0), hidRin: I.hid.reduce((a, h) => a + (h.rinP || 0), 0)}; }
+}
+
+// ---------------------------------------------------------------- risco por bairro (chuva/alagamento, deslizamento e fogo)
+// Base: população dos setores do CEPEDEC em risco alto e muito alto, somada por bairro (nit/bairros.json).
+// Agora: base cruzada com a chuva medida no pluviômetro da SMDCG mais próximo (deslizamento e alagamento)
+// ou com o risco de fogo do INPE, a chuva recente e a umidade prevista (fogo). Estimativa do painel, não nível oficial.
+const NB = {B: null, mode: 'agora'};
+const NBK = [{t:'Normal', c:'#8ce99a'}, {t:'Atenção', c:'#ffd43b'}, {t:'Alerta', c:'#fd7e14'}, {t:'Alerta máximo', c:'#e03131'}];
+const NBB = [{t:'Baixo', c:'#e9ecef'}, {t:'Médio', c:'#ffe066'}, {t:'Alto', c:'#ff922b'}, {t:'Muito alto', c:'#c92a2a'}];
+const NBH = {nbd: {t:'Deslizamento', a:'d4', b:'d5'}, nbc: {t:'Chuva e alagamento', a:'n4', b:'n5'}, nbf: {t:'Incêndio em vegetação', a:'f2', b:'f3'}};
+function nbBase(b, k){ const h = NBH[k], e = (b[h.a] || 0) + (b[h.b] || 0), s = b.pes ? e / b.pes : 0;
+  return {e, s, k: e === 0 ? 0 : s < .05 ? 0 : s < .2 ? 1 : s < .4 ? 2 : 3}; }
+function nbPlu(b){
+  const S = (D.nit.pluv?.st || []).filter(s => s.age <= 60 && s.la);
+  if (!S.length) return null;
+  const d = s => Math.hypot(s.la - b.la, (s.lo - b.lo) * .92);
+  const s = S.reduce((a, x) => d(x) < d(a) ? x : a); return {s, km: d(s) * 111};
+}
+function nbNow(b, k){
+  const base = nbBase(b, k), p = nbPlu(b); let g = 0, why = '';
+  if (k !== 'nbf') {
+    if (!p) return {base, n: null, why: 'sem leitura recente dos pluviômetros'};
+    const [, h1, h4, h24, h96] = p.s.v.map(x => x || 0);
+    const T = k === 'nbd' ? [[15, 30, 80], [25, 60, 120], [40, 90, 140]] : [[15, 30, 50], [25, 50, 80], [40, 70, 110]];
+    const v = k === 'nbd' ? [h1, h24, h96] : [h1, h4, h24];
+    T.forEach((t, i) => { if (v.some((x, j) => x >= t[j])) g = i + 1; });
+    why = `${p.s.n} (${nbr(p.km, 1)} km): ${nbr(h1)} mm em 1 h, ${nbr(h4)} em 4 h, ${nbr(h24)} em 24 h, ${nbr(h96)} em 96 h`;
+  } else {
+    const R = D.riscofogo?.m?.['Niterói']?.[0], rk = R ? (R[0] < 40 ? 0 : R[0] < 70 ? 1 : R[0] < 95 ? 2 : 3) : 0;
+    const h96 = p ? (p.s.v[4] || 0) : 0, h24 = p ? (p.s.v[3] || 0) : 0;
+    const P = D.nit.prev?.pts || [], pv = P.length ? P.reduce((a, x) => Math.hypot(x.la - b.la, x.lo - b.lo) < Math.hypot(a.la - b.la, a.lo - b.lo) ? x : a) : null;
+    g = rk; if (h96 < 2 && pv && pv.rhmin < 40) g = Math.min(3, g + 1); if (h24 >= 10) g = 0;
+    const fo = [...(D.focos?.f || []), ...(D.focos10?.f || [])].some(f => { const la = typeof f[0] === 'number' ? f[0] : f[2], lo = typeof f[0] === 'number' ? f[1] : f[3]; return Math.hypot(la - b.la, (lo - b.lo) * .92) * 111 < 1.5; });
+    if (fo) g = 3;
+    why = `risco de fogo INPE hoje: ${R ? (R[0] / 100).toLocaleString('pt-BR', {minimumFractionDigits: 2}) : 'sem valor (área urbana)'}; chuva ${nbr(h24)} mm em 24 h e ${nbr(h96)} em 96 h${pv ? `; umidade mínima prevista ${pv.rhmin}%` : ''}${fo ? '; <b>foco de calor detectado a menos de 1,5 km</b>' : ''}`;
+  }
+  return {base, n: 0, g, why};
+}
+function nbLevel(b, k){ const r = nbNow(b, k); if (r.n == null) return r; r.n = Math.max(0, Math.min(3, r.g - (base => base >= 2 ? 0 : base === 1 ? 1 : 2)(r.base.k))); return r; }
+function nbTip(b, k){
+  const r = nbLevel(b, k), B = r.base, H = NBH[k];
+  return `<b>${NESC(b.n)}</b> · ${H.t}` + (NB.mode === 'agora' && r.n != null ? `<br>Agora: <b style="color:${NBK[r.n].c === '#ffd43b' ? '#9a7200' : NBK[r.n].c}">${NBK[r.n].t}</b> <span class="sub">estimativa do painel, não é nível oficial</span>` : '') +
+    `<br>Risco de base: <b>${NBB[B.k].t}</b> · ${nbr(B.e, 0)} de ${nbr(b.pes, 0)} moradores (${nbr(B.s * 100, 0)}%) em setor de risco alto ou muito alto` +
+    `<span class="sub">${r.why || ''}</span>` + (b.com?.length && k !== 'nbf' ? `<span class="sub">Comunidades em setor de risco: ${b.com.map(([n, p]) => NESC(n) + ' (' + nbr(p, 0) + ')').join('; ')}</span>` : '') +
+    `<span class="sub">${nbr(b.c9, 0)} crianças até 9 anos · ${nbr(b.i70, 0)} idosos 70+ · ${nbr(b.pcd, 0)} com deficiência no bairro (Censo 2022)</span>`;
+}
+function nbStyle(b, k){ const r = nbLevel(b, k);
+  const c = NB.mode === 'agora' ? (r.n == null ? '#adb5bd' : NBK[r.n].c) : NBB[r.base.k].c;
+  return {pane: 'nitb', color: '#495057', weight: .8, fillColor: c, fillOpacity: NB.mode === 'agora' && r.n === 0 ? .25 : .55}; }
+function nbDraw(){
+  if (!NB.B) return;
+  Object.keys(NBH).forEach(k => { const g = NB[k]; g.clearLayers();
+    NB.B.b.forEach(b => L.geoJSON(b.g, {style: () => nbStyle(b, k)}).bindTooltip(() => nbTip(b, k), {className: 'tt', sticky: true}).addTo(g)); });
+  renderNitBai();
+}
+function nitBairros(){
+  map.createPane('nitb').style.zIndex = 345;
+  Object.keys(NBH).forEach(k => { NB[k] = L.layerGroup(); regLayer(k, NB[k]); });
+  fetch('nit/bairros.json?v=1').then(r => r.json()).then(j => { NB.B = j; nbDraw(); }).catch(e => { const el = document.getElementById('v-nba'); if (el) el.innerHTML = '<div class="note" style="padding:16px">Não foi possível carregar os bairros.</div>'; });
+  // camadas de bairro são exclusivas entre si
+  const prev = window.setLayer;
+  window.setLayer = function(id, on){ if (on && NBH[id]) Object.keys(NBH).forEach(k => { if (k !== id && LY[k] && LY[k].on) prev(k, false); }); return prev.apply(this, arguments); };
+}
+function nbSetMode(m){ NB.mode = m; document.querySelectorAll('[data-nbm]').forEach(x => x.classList.toggle('on', x.dataset.nbm === m)); nbDraw(); }
+function renderNitBai(){
+  const el = document.getElementById('v-nba'); if (!el || !NB.B) return;
+  const rows = NB.B.b.map(b => ({b, d: nbLevel(b, 'nbd'), c: nbLevel(b, 'nbc'), f: nbLevel(b, 'nbf')}));
+  const key = x => NB.mode === 'agora' ? Math.max(x.d.n ?? 0, x.c.n ?? 0, x.f.n ?? 0) * 10 + Math.max(x.d.base.k, x.c.base.k, x.f.base.k) : Math.max(x.d.base.k, x.c.base.k, x.f.base.k) * 1e7 + x.d.base.e + x.c.base.e;
+  rows.sort((a, b) => key(b) - key(a));
+  const cell = (r) => NB.mode === 'agora' ? (r.n == null ? '—' : `<span class="rb" style="background:${NBK[r.n].c};color:${r.n === 1 ? '#3d3000' : r.n === 0 ? '#1b4d2b' : '#fff'}">${NBK[r.n].t}</span>`)
+    : `<span class="rb" style="background:${NBB[r.base.k].c};color:${r.base.k <= 1 ? '#333' : '#fff'}">${NBB[r.base.k].t}</span>`;
+  const alerta = rows.filter(x => NB.mode === 'agora' && Math.max(x.d.n ?? 0, x.c.n ?? 0, x.f.n ?? 0) >= 2).map(x => x.b.n);
+  el.innerHTML = `<div class="blk"><h3>Risco por bairro · Niterói</h3>
+      <div class="cday" style="margin:6px 0"><button type="button" data-nbm="agora" class="${NB.mode === 'agora' ? 'on' : ''}">Agora (chuva e fogo)</button><button type="button" data-nbm="base" class="${NB.mode === 'base' ? 'on' : ''}">Risco de base</button></div>
+      <p class="note">${NB.mode === 'agora' ? 'Estimativa do painel, não é nível oficial: cruza o risco de base do bairro com a chuva medida no pluviômetro da SMDCG mais próximo e, no fogo, com o risco de fogo do INPE, a chuva recente e a umidade prevista. O nível oficial é o estágio da SMDCG.' : 'Parte dos moradores em setores de risco alto ou muito alto do CEPEDEC: baixo (menos de 5%), médio (5 a 20%), alto (20 a 40%), muito alto (40% ou mais).'}</p>
+      ${alerta.length ? `<p><b style="color:#c92a2a">Em alerta agora:</b> ${alerta.map(NESC).join(', ')}.</p>` : ''}
+      <p class="note">Ligue no mapa: <a class="lnk" href="#" data-nbl="nbc">chuva e alagamento</a> · <a class="lnk" href="#" data-nbl="nbd">deslizamento</a> · <a class="lnk" href="#" data-nbl="nbf">fogo</a> (um por vez).</p></div>
+    <table><thead><tr><th>Bairro</th><th>Chuva e alagamento</th><th>Deslizamento</th><th>Fogo</th></tr></thead><tbody>` +
+    rows.map(x => `<tr class="row" data-la="${x.b.la}" data-lo="${x.b.lo}" data-z="14"><td><span class="sn">${NESC(x.b.n)}</span><div class="sr">${nbr(x.b.pes, 0)} moradores</div></td><td>${cell(x.c)}</td><td>${cell(x.d)}</td><td>${cell(x.f)}</td></tr>`).join('') +
+    `</tbody></table><div class="note" style="padding:10px 16px">${NESC(NB.B.fonte)}. Gatilhos de chuva provisórios (deslizamento: 15/25/40 mm em 1 h, 30/60/90 mm em 24 h ou 80/120/140 mm em 96 h; alagamento: 15/25/40 mm em 1 h, 30/50/70 mm em 4 h ou 50/80/110 mm em 24 h para atenção/alerta/alerta máximo), a calibrar com o protocolo da SMDCG. Bairro de risco de base baixo desce dois níveis; médio, um.</div>`;
+  el.querySelectorAll('[data-nbm]').forEach(b => b.onclick = () => nbSetMode(b.dataset.nbm));
+  el.querySelectorAll('[data-nbl]').forEach(a => a.onclick = e => { e.preventDefault(); setLayer(a.dataset.nbl, true); });
+  nRowGo('#v-nba tr.row');
 }
