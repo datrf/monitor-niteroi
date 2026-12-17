@@ -442,20 +442,33 @@ def main():
     except Exception as e: STATUS['leitura automática'] = 'falhou: ' + str(e)[:100]; log('FAIL leitura', repr(e))
     d['cfg'] = CFG; d['gerado_txt'] = NOW.strftime('%d/%m/%Y às %Hh%M')
     if not EST: sys.exit('sem dados do monitor estadual nem versão anterior')
-    out = dict(EST)
     # só as fontes estaduais que dizem respeito a Niterói (Alerta Rio e rios ANA ficam de fora)
     est_f = {('estadual · ' + k): v for k, v in (EST.get('fontes') or {}).items() if not re.search(r'Alerta Rio|rios ANA', k)}
-    # avisos do INMET: só os que incluem Niterói
-    try:
-        j = get('https://apiprevmet3.inmet.gov.br/avisos/ativos').json()
-        ids = {a['id'] for a in (j.get('hoje') or []) + (j.get('futuro') or []) if 'Niterói - RJ' in (a.get('municipios') or '')}
-        EST['inmet'] = [a for a in (EST.get('inmet') or []) if a.get('id') in ids]
-        STATUS['avisos INMET para Niterói'] = f'ok ({len(EST["inmet"])} aviso(s))'
-    except Exception as e:
-        EST['inmet'] = []; STATUS['avisos INMET para Niterói'] = 'falhou: ' + str(e)[:100]
+    # avisos do INMET: só os que incluem Niterói. Se a API do INMET não responder nesta rodada,
+    # vale a última lista de avisos de Niterói obtida (nunca a lista do estado inteiro).
+    ids, prev_ids = None, d.get('inmet_ids') or {}
+    for tent in range(2):
+        try:
+            j = get('https://apiprevmet3.inmet.gov.br/avisos/ativos').json()
+            ids = [a['id'] for a in (j.get('hoje') or []) + (j.get('futuro') or []) if 'Niterói - RJ' in (a.get('municipios') or '')]
+            d['inmet_ids'] = dict(ids=ids, ts=NOW.strftime('%d/%m %Hh%M')); break
+        except Exception as e:
+            err = str(e); log('INMET', tent, err[:200]); time.sleep(20)
+    if ids is not None:
+        STATUS['avisos INMET para Niterói'] = f'ok ({len(ids)} aviso(s))'
+    elif prev_ids.get('ids') is not None:
+        ids = prev_ids['ids']
+        STATUS['avisos INMET para Niterói'] = f"ok (INMET não respondeu agora; mantida a lista de {prev_ids['ts']})"
+    else:
+        ids = []
+        STATUS['avisos INMET para Niterói'] = 'falhou: o INMET não respondeu e ainda não há lista anterior'
+    EST['inmet'] = [a for a in (EST.get('inmet') or []) if a.get('id') in set(ids)]
+    EST['inmet_laranja'] = [m for m in (EST.get('inmet_laranja') or []) if m == 'Niterói']
+    EST['inmet_lar_dias'] = [x for x in (EST.get('inmet_lar_dias') or []) if 'Niterói' in x.get('ms', [])]
     for k in ('inmet_calor', 'inmet_vento'): EST[k] = [a for a in (EST.get(k) or []) if 'Niterói' in a.get('ms', [])]
     v = [a for a in EST['inmet'] if 'EM VIGOR' in str(a.get('sev'))]
     EST['inmet_txt'] = ('Em vigor para Niterói: ' + '; '.join(f"{a['tipo']} ({a['sev'].split(' ·')[0]}) até {a['fim']}" for a in v) + '.') if v else 'Nenhum aviso do INMET em vigor para Niterói agora.'
+    out = dict(EST)
     out['fontes'] = {**STATUS, **est_f}
     out['nit'] = d
     out['gerado'] = NOW.strftime('%Y-%m-%dT%H:%M:00-03:00'); out['gerado_txt'] = NOW.strftime('%d/%m/%Y às %Hh%M')
