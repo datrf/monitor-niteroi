@@ -204,10 +204,32 @@ function renderNitTra(){
     `<div class="blk"><h3>Trânsito lento ou parado · ${T.length} trecho(s)</h3><p class="note">Ligue "Trânsito lento (Waze)" nas camadas. Relatos de usuários do Waze, publicados pela Prefeitura, sem confirmação; um alerta antigo pode continuar aberto depois que a água baixou. Buracos e perigos genéricos são omitidos.</p></div>`;
   nRowGo('#v-ntr .mini');
 }
+// Maré oficial (DHN, Ilha Fiscal): curva das próximas 48 h interpolada entre preamares e baixa-mares, e a tabela.
+function nitMareHtml(){
+  const M = D.nit.mare; if (!M || !M.ev?.length) return '';
+  const E = M.ev.map(e => ({...e, d: new Date(e.iso)})), now = new Date();
+  const t0 = now.getTime() - 2 * 36e5, t1 = now.getTime() + 46 * 36e5;
+  const W = 640, H = 120, px = t => (t - t0) / (t1 - t0) * W, lo = -0.3, hi = 1.6, py = h => H - (h - lo) / (hi - lo) * H;
+  let pts = [];
+  for (let i = 0; i < E.length - 1; i++) { const a = E[i], b = E[i + 1];
+    for (let k = 0; k <= 12; k++) { const f = k / 12, t = a.d.getTime() + f * (b.d - a.d); if (t < t0 || t > t1) continue;
+      pts.push(px(t).toFixed(1) + ',' + py(a.h + (b.h - a.h) * (1 - Math.cos(Math.PI * f)) / 2).toFixed(1)); } }
+  const hr = h => `<line x1="0" x2="${W}" y1="${py(h)}" y2="${py(h)}" stroke="#adb5bd" stroke-dasharray="3 3"/><text x="2" y="${py(h) - 2}" font-size="10" fill="#868e96">${nbr(h, 1)} m</text>`;
+  const mk = E.filter(e => e.d >= t0 && e.d <= t1).map(e => { const c = e.tp === 'P' && e.h >= M.alta ? '#e8590c' : '#0b7285';
+    return `<circle cx="${px(e.d)}" cy="${py(e.h)}" r="3.5" fill="${c}"/><text x="${px(e.d)}" y="${e.tp === 'P' ? py(e.h) - 6 : py(e.h) + 14}" font-size="10" text-anchor="middle" fill="${c}">${e.t.slice(6)}</text>`; }).join('');
+  const dias = []; for (let d = new Date(t0); d.getTime() < t1; d = new Date(d.getTime() + 36e5)) if (d.getHours() === 0) dias.push(`<line x1="${px(d)}" x2="${px(d)}" y1="0" y2="${H}" stroke="#dee2e6"/><text x="${px(d) + 3}" y="${H - 3}" font-size="10" fill="#868e96">${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}</text>`);
+  const svg = `<svg viewBox="0 -14 ${W} ${H + 22}" style="width:100%;height:auto;display:block">${dias.join('')}${hr(0)}${hr(M.alta)}<polyline points="${pts.join(' ')}" fill="none" stroke="#1c7ed6" stroke-width="2"/>${mk}<line x1="${px(now.getTime())}" x2="${px(now.getTime())}" y1="-10" y2="${H}" stroke="#c92a2a"/><text x="${px(now.getTime()) + 3}" y="-3" font-size="10" fill="#c92a2a">agora</text></svg>`;
+  const linhas = E.filter(e => e.d >= now - 36e5).map(e => { const alta = e.tp === 'P' && e.h >= M.alta, co = (M.coin || []).some(c => c.iso === e.iso);
+    return `<tr${co ? ' style="background:#fff0f0"' : ''}><td>${NESC(e.t)}</td><td>${e.tp === 'P' ? 'Preamar' : 'Baixa-mar'}</td><td class="r num"${alta ? ' style="color:#e8590c;font-weight:700"' : ''}>${nbr(e.h, 2)} m</td><td class="r num"${co ? ' style="color:#c92a2a;font-weight:700"' : ''}>${e.tp === 'P' && e.mm != null ? nbr(e.mm) + ' mm' : ''}</td></tr>`; }).join('');
+  const co = (M.coin || []).map(c => `<div class="rcard" style="border-left-color:#c92a2a"><div class="h"><span>Preamar alta com chuva</span><span class="num">${nbr(c.h, 2)} m · ${nbr(c.mm)} mm</span></div><div class="note">Preamar às ${NESC(c.t)} com cerca de ${nbr(c.mm)} mm de chuva prevista entre 2 h antes e 2 h depois. Com a maré alta, galerias e canais que desaguam na baía escoam devagar: mais chance de alagamento nas áreas baixas junto à baía.</div></div>`).join('');
+  return `<div class="blk"><h3>Maré oficial · próximas 48 h</h3>${co}${svg}
+    <table><thead><tr><th>Horário</th><th>Maré</th><th class="r">Altura</th><th class="r">Chuva ±2 h</th></tr></thead><tbody>${linhas}</tbody></table>
+    <p class="note">${NESC(M.fonte)} Curva entre os extremos por interpolação, só ilustrativa. Destaque laranja: preamar a partir de ${nbr(M.alta, 1)} m; vermelho: preamar alta com ${nbr(M.mmref, 0)} mm ou mais de chuva prevista na janela (critérios provisórios, a ajustar com a SMDCG). Tábua válida até ${NESC(M.ate)}.</p></div>`;
+}
 function renderNitMar(){
   const N = D.nit, M = N.mar?.pts || [], P = N.prev?.pts || [], C = N.cfg || {};
   const dir = g => ['N','NE','L','SE','S','SO','O','NO'][Math.round((g || 0) / 45) % 8];
-  $('v-nmr').innerHTML = `<div class="blk"><h3>Mar e ressaca · próximas 48 h</h3>` + M.map(m => `<div class="rcard" style="border-left-color:${(m.ondmax || 0) >= C.onda_ressaca ? '#c92a2a' : '#0b7285'}"><div class="h"><span>${NESC(m.n)}</span><span class="num">${nbr(m.ondmax)} m</span></div>
+  $('v-nmr').innerHTML = nitMareHtml() + `<div class="blk"><h3>Mar e ressaca · próximas 48 h</h3>` + M.map(m => `<div class="rcard" style="border-left-color:${(m.ondmax || 0) >= C.onda_ressaca ? '#c92a2a' : '#0b7285'}"><div class="h"><span>${NESC(m.n)}</span><span class="num">${nbr(m.ondmax)} m</span></div>
       <div class="note">Ondas agora ${nbr(m.ond)} m de ${dir(m.dir)}, período ${nbr(m.per, 0)} s; máximo ${nbr(m.ondmax)} m em ${NESC(m.ondt)}. Nível do mar com maré: agora ${nbr(m.nm_agora, 2)} m, máximo ${nbr(m.nm_max, 2)} m em ${NESC(m.nm_t)}.</div></div>`).join('') +
     `<p class="note">${NESC(N.mar?.fonte || '')}. Referência de ressaca: ondas a partir de ${nbr(C.onda_ressaca)} m.</p></div>
     <div class="secth">Chuva, vento e calor previstos por região de Niterói · 48 h</div>

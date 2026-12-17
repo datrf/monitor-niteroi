@@ -8,6 +8,10 @@
   "_h96": "Provisório, sem fonte oficial: confirmar com a SMDCG.",
   "onda_ressaca": 2.5,
   "_onda": "Altura de onda a partir da qual a Marinha costuma emitir aviso de ressaca.",
+  "mare_alta": 1.2,
+  "_mare": "Provisório: preamar a partir de 1,2 m na tábua da DHN (Ilha Fiscal), faixa das marés de sizígia na Baía de Guanabara. Ajustar com a SMDCG.",
+  "chuva_mare_mm": 10,
+  "_chuva_mare": "Provisório: chuva prevista (mm) nas 2 h antes e depois da preamar alta para destacar a coincidência.",
   "waze_recente_h": 3,
   "_waze": "Janela (horas) para considerar um alerta do Waze recente nos indicadores e na leitura."
 }

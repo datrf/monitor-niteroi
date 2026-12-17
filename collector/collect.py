@@ -241,7 +241,7 @@ def meteo(d):
                         wnow=round(h['wind_speed_10m'][i0] or 0), wdir=round(h['wind_direction_10m'][i0] or 0),
                         tmax=round(max(h['temperature_2m'][i] for i in R), 1), hi=round(max(v for v in his if v is not None), 1),
                         rhmin=round(min(h['relative_humidity_2m'][i] for i in R)),
-                        serie=[[t[i][11:13], round(h['precipitation'][i] or 0, 1), round(h['wind_gusts_10m'][i] or 0)] for i in list(R)[:24]]))
+                        serie=[[t[i][11:13], round(h['precipitation'][i] or 0, 1), round(h['wind_gusts_10m'][i] or 0)] for i in list(R)[:48]]))
     d['prev'] = dict(pts=out, ts=NOW.strftime('%d/%m/%Y %H:%M'), fonte='Open-Meteo (modelo de melhor ajuste); próximas 48 h')
     return f"máx. {max(p['p24'] for p in out):.0f} mm em 24 h, rajada {max(p['gust'] for p in out)} km/h"
 
@@ -375,8 +375,14 @@ def leitura(d):
     if len(alag24) > len(alag): tx += f" Nas últimas 24 h, {len(alag24)} relatos de alagamento ainda abertos no Waze (relatos de usuários, sem confirmação)."
     L.append(['Trânsito.', tx])
     if p4: L.append(['Próximas 48 h.', f"Pico de chuva previsto {br(p4['p4'])} mm em 4 h ({p4['n']}, a partir de {p4['p4t']}); rajada até {gu['gust']} km/h ({gu['gt']})."])
-    if om: L.append(['Mar.', f"Ondas de até {br(om['ondmax'])} m previstas ({om['n']}, {om['ondt']})" + (' — atenção para ressaca.' if (om['ondmax'] or 0) >= C['onda_ressaca'] else '.')])
-    if hi: L.append(['Calor.', f"Sensação térmica máxima prevista {br(hi['hi'], 0)} °C ({hi['n']})" + (' — faixa de perigo.' if hi['hi'] >= 41 else '.')])
+    if om: L.append(['Mar.', f"Ondas de até {br(om['ondmax'])} m previstas ({om['n']}, {om['ondt']})" + ('; atenção para ressaca.' if (om['ondmax'] or 0) >= C['onda_ressaca'] else '.')])
+    Ma = d.get('mare') or {}
+    pre = [x for x in Ma.get('ev', []) if x['tp'] == 'P' and x['iso'] >= NOW.strftime('%Y-%m-%dT%H:%M')]
+    if Ma.get('coin'):
+        c = Ma['coin'][0]
+        L.append(['Maré e chuva.', f"Preamar de {br(c['h'], 2)} m às {c['t']} coincide com cerca de {br(c['mm'])} mm de chuva prevista na janela de 2 h: escoamento lento nas áreas baixas e junto à orla da baía (DHN; chuva por modelo)."])
+    elif pre: L.append(['Maré.', f"Próxima preamar {br(pre[0]['h'], 2)} m às {pre[0]['t']} (DHN, Ilha Fiscal)" + (', maré alta.' if pre[0]['h'] >= Ma.get('alta', 9) else '.')])
+    if hi: L.append(['Calor.', f"Sensação térmica máxima prevista {br(hi['hi'], 0)} °C ({hi['n']})" + (', faixa de perigo.' if hi['hi'] >= 41 else '.')])
     d['leitura'] = L; d['crit'] = crit
     d['kpi'] = dict(est=est.get('n'), h1=[t1[0]['n'], v(t1[0], 1)] if st else None, h24=[t24[0]['n'], v(t24[0], 3)] if st else None,
                     h96=[t96[0]['n'], v(t96[0], 4)] if st else None, sir=len(sir_on), alag=len(alag), alag24=len(alag24), fech=len(fech),
@@ -403,18 +409,44 @@ def hosp_nat(d):
     d['hosp_nat'] = nat
     STATUS['natureza dos hospitais (CNES)'] = f'ok ({len(nat)} de {len(H)} classificados pelo CNES, {novos} novos)'
 
-MARE_PDF = {
-    '2026': 'https://www.marinha.mil.br/chm/sites/www.marinha.mil.br.chm/files/dados_de_mare/40%20-%20PORTO%20DO%20RIO%20DE%20JANEIRO%20-%20I%20FISCAL%20-%20130%20-%20132.pdf',
-    '2027': 'https://www.marinha.mil.br/chm/sites/www.marinha.mil.br.chm/files/dados_de_mare/40%20-%20PORTO%20DO%20R.%20DE%20JANEIRO%20-%20I%20FISCAL%20%28EST.%20DO%20R%20DE%20JANEIRO%29%20-%202027%20-%2020102026_0.pdf'}
 @source('tábua de marés DHN (Ilha Fiscal)')
-def mare_pdf(d):
-    """Baixa uma vez as tábuas oficiais da Marinha (DHN) do Porto do Rio de Janeiro, Ilha Fiscal, a estação de referência da Baía de Guanabara."""
-    os.makedirs(os.path.join(ROOT, 'data', 'mare'), exist_ok=True); msg = []
-    for ano, url in MARE_PDF.items():
-        f = os.path.join(ROOT, 'data', 'mare', f'ilha-fiscal-{ano}.pdf')
-        if os.path.exists(f) and os.path.getsize(f) > 10000: msg.append(f'{ano} ok'); continue
-        r = get(url); open(f, 'wb').write(r.content); msg.append(f'{ano} baixado ({len(r.content)} bytes)')
-    return '; '.join(msg)
+def mare(d):
+    """Preamares e baixa-mares oficiais da Marinha (DHN/CHM), Porto do Rio de Janeiro, Ilha Fiscal, a estação de referência
+    da Baía de Guanabara. A tábua é anual e fica em collector/static/mare-ilha-fiscal.json (extraída dos PDFs da DHN).
+    Cruza cada preamar alta com a chuva prevista (Open-Meteo) nas 2 h antes e depois: maré alta segura o escoamento."""
+    T = json.load(open(os.path.join(STATIC, 'mare-ilha-fiscal.json'), encoding='utf-8'))
+    ev = []
+    for dia in sorted(T['dias']):
+        for hm, h in T['dias'][dia]:
+            ev.append([dt.datetime.strptime(dia + ' ' + hm, '%Y-%m-%d %H:%M'), h])
+    for i, e in enumerate(ev):   # preamar (P) ou baixa-mar (B) pelo vizinho
+        viz = [ev[j][1] for j in (i - 1, i + 1) if 0 <= j < len(ev)]
+        e.append('P' if all(e[1] > v for v in viz) else 'B')
+    fim = max(e[0] for e in ev)
+    if fim < NOW + dt.timedelta(days=2): raise RuntimeError(f'tábua da DHN termina em {fim:%d/%m/%Y}: incluir o ano seguinte')
+    prox = [e for e in ev if NOW - dt.timedelta(hours=3) <= e[0] <= NOW + dt.timedelta(hours=48)]
+    # chuva prevista: maior valor por hora entre os pontos do Open-Meteo, horas contadas a partir de agora
+    P = d.get('prev', {}).get('pts', []); h0 = NOW.replace(minute=0)
+    chuva = {}
+    for p in P:
+        for k, (hh, mm, _) in enumerate(p.get('serie', [])):
+            t = h0 + dt.timedelta(hours=k); chuva[t] = max(chuva.get(t, 0), mm)
+    alta, mmref = CFG.get('mare_alta', 1.2), CFG.get('chuva_mare_mm', 10)
+    out, coin = [], []
+    for t, h, tp in prox:
+        mm = None
+        if tp == 'P' and chuva:
+            jan = [v for k, v in chuva.items() if abs((k + dt.timedelta(minutes=30) - t).total_seconds()) <= 2.5 * 3600]
+            mm = round(sum(jan), 1) if jan else None
+        x = dict(t=t.strftime('%d/%m %Hh%M'), iso=t.strftime('%Y-%m-%dT%H:%M'), h=h, tp=tp, mm=mm)
+        if tp == 'P' and h >= alta and mm is not None and mm >= mmref and t >= NOW - dt.timedelta(hours=1): coin.append(x)
+        out.append(x)
+    hoje = [e for e in ev if e[0].date() == NOW.date()]
+    d['mare'] = dict(ev=out, coin=coin, alta=alta, mmref=mmref, maxhoje=max((e[1] for e in hoje if e[2] == 'P'), default=None),
+                     fonte='Marinha do Brasil, DHN/CHM: tábua de marés do Porto do Rio de Janeiro, Ilha Fiscal (estação de referência da Baía de Guanabara); alturas em metros acima do nível de redução, hora local. Niterói não tem tábua própria; a Ilha Fiscal é a referência oficial para a baía.',
+                     ate=fim.strftime('%d/%m/%Y'))
+    pre = [x for x in out if x['tp'] == 'P' and x['iso'] >= NOW.strftime('%Y-%m-%dT%H:%M')]
+    return (f"próxima preamar {pre[0]['h']:.2f} m às {pre[0]['t']}, tábua até {fim:%d/%m/%Y}" + (f"; {len(coin)} coincidência(s) com chuva" if coin else '')) if pre else f'tábua até {fim:%d/%m/%Y}'
 
 HIST = os.path.join(ROOT, 'data')
 def historico(d, est):
@@ -475,7 +507,7 @@ def main():
     except Exception as e:
         STATUS['monitor estadual'] = 'falhou: ' + str(e)[:100]; log('FAIL estadual', repr(e))
         EST = {k: v for k, v in prev.items() if k not in ('nit',)}
-    for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, prevbairro, mare_pdf, vizinhos): fn(d)
+    for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, prevbairro, mare, vizinhos): fn(d)
     # hosp_nat(d)  # consulta ao CNES desativada: a API não respondeu a partir do servidor; vale a classificação pelo nome (site/nit.js)
     try: leitura(d); STATUS['leitura automática'] = 'ok'
     except Exception as e: STATUS['leitura automática'] = 'falhou: ' + str(e)[:100]; log('FAIL leitura', repr(e))
