@@ -56,7 +56,7 @@ window.NSW = {
   osm:'<i class="sq" style="background:#e8e3d8;border:1px solid #b9b3a6"></i>',
   npl:'<i class="dt" style="background:#2a73ad"></i>', nsr:'<span style="color:#6b7f8e;font-size:12px;line-height:1">▲</span>',
   nap:'<i class="sq" style="background:#2b8a57">+</i>', nnd:'<i class="dt" style="background:#7048e8;width:8px;height:8px"></i>',
-  nwz:'<i class="dt" style="background:#1971c2"></i>', nbc:'<i class="sq" style="background:#fd7e14"></i>', nbd:'<i class="sq" style="background:#e03131"></i>', nbf:'<i class="sq" style="background:#ffd43b"></i>', ntr:'<i class="ln" style="border-top:3px solid #e0701f"></i>',
+  nwz:'<i class="dt" style="background:#1971c2"></i>', nbp:'<i class="sq" style="background:#2a73ad"></i>', nbc:'<i class="sq" style="background:#fd7e14"></i>', nbd:'<i class="sq" style="background:#e03131"></i>', nbf:'<i class="sq" style="background:#ffd43b"></i>', ntr:'<i class="ln" style="border-top:3px solid #e0701f"></i>',
   nrv:'<i class="sq" style="background:#a6a39b"></i>', nmr:'<i class="sq" style="background:#0b7285">~</i>', npv:'<i class="sq" style="background:#0d2233">P</i>'
 };
 
@@ -132,6 +132,9 @@ function nitLayerPanel(){
   const lab = document.querySelector('.lyr input[data-id=npl]')?.closest('label'); if (!lab) return;
   lab.insertAdjacentHTML('afterend', `<div class="pper">${NPER.map((x, i) => `<button data-np="${i}" class="${i === nPer ? 'on' : ''}">${x.l}</button>`).join('')}</div><div class="pscale" id="nscale"></div>`);
   document.querySelectorAll('[data-np]').forEach(b => b.onclick = () => nSetPer(+b.dataset.np)); nPerScale();
+  const lb = document.querySelector('.lyr input[data-id=nbp]')?.closest('label');
+  if (lb) { lb.insertAdjacentHTML('afterend', `<div class="pper">${NBP.L.map((x, i) => `<button data-nbp="${i}" class="${i === NBP.i ? 'on' : ''}">${x}</button>`).join('')}</div><div class="pscale" id="nbpscale"></div>`);
+    document.querySelectorAll('[data-nbp]').forEach(b => b.onclick = () => nbpSet(+b.dataset.nbp)); nbpScale(); }
   nitLayerHelp();
 }
 
@@ -251,7 +254,7 @@ function nitFilter(){
 const NB = {B: null, mode: 'agora'};
 const NBK = [{t:'Normal', c:'#8ce99a'}, {t:'Atenção', c:'#ffd43b'}, {t:'Alerta', c:'#fd7e14'}, {t:'Alerta máximo', c:'#e03131'}];
 const NBB = [{t:'Baixo', c:'#e9ecef'}, {t:'Médio', c:'#ffe066'}, {t:'Alto', c:'#ff922b'}, {t:'Muito alto', c:'#c92a2a'}];
-const NBH = {nbd: {t:'Deslizamento', a:'d4', b:'d5'}, nbc: {t:'Chuva e alagamento', a:'n4', b:'n5'}, nbf: {t:'Incêndio em vegetação', a:'f2', b:'f3'}};
+const NBH = {nbp: {t:'Chuva prevista'}, nbd: {t:'Deslizamento', a:'d4', b:'d5'}, nbc: {t:'Chuva e alagamento', a:'n4', b:'n5'}, nbf: {t:'Incêndio em vegetação', a:'f2', b:'f3'}};
 function nbBase(b, k){ const h = NBH[k], e = (b[h.a] || 0) + (b[h.b] || 0), s = b.pes ? e / b.pes : 0;
   return {e, s, k: e === 0 ? 0 : s < .05 ? 0 : s < .2 ? 1 : s < .4 ? 2 : 3}; }
 function nbPlu(b){
@@ -288,13 +291,26 @@ function nbTip(b, k){
     `<span class="sub">${r.why || ''}</span>` + (b.com?.length && k !== 'nbf' ? `<span class="sub">Comunidades em setor de risco: ${b.com.map(([n, p]) => NESC(n) + ' (' + nbr(p, 0) + ')').join('; ')}</span>` : '') +
     `<span class="sub">${nbr(b.c9, 0)} crianças até 9 anos · ${nbr(b.i70, 0)} idosos 70+ · ${nbr(b.pcd, 0)} com deficiência no bairro (Censo 2022)</span>`;
 }
-function nbStyle(b, k){ const r = nbLevel(b, k);
+const NBP = {i: 2, L: ['6 h', '12 h', '24 h', '48 h'], T: [[1, 5, 15, 30], [2, 10, 25, 45], [5, 15, 40, 70], [10, 30, 60, 100]]};
+try { const v = localStorage.getItem('nit_nbp'); if (v != null && +v >= 0 && +v < 4) NBP.i = +v; } catch(e) {}
+function nbpOf(b){ return D.nit.prevb?.b?.[b.n] || null; }
+function nbpCol(v){ const t = NBP.T[NBP.i]; return v == null ? '#dee2e6' : NCOL[t.reduce((a, x, k) => v >= x ? k + 1 : a, 0)]; }
+function nbpTip(b){ const x = nbpOf(b);
+  if (!x) return `<b>${NESC(b.n)}</b><br>Previsão por bairro ainda não coletada.`;
+  return `<b>${NESC(b.n)}</b> · chuva prevista<table class="ptt"><tr><td>6 h</td><td>12 h</td><td>24 h</td><td>48 h</td></tr><tr>${x.slice(0, 4).map(v => `<td><b>${nbr(v)}</b></td>`).join('')}</tr></table>` +
+    `<span class="sub">mm · pico de ${nbr(x[6])} mm/h em ${NESC(x[5])}${x[4] != null ? ` · chance de chuva até ${x[4]}% nas próximas 24 h` : ''}</span><span class="sub">Open-Meteo, previsão do modelo para o ponto (${NESC(D.nit.prevb.ts)}). Não é previsão oficial; bairros vizinhos costumam cair na mesma célula do modelo.</span>`; }
+function nbpSet(i){ NBP.i = i; try { localStorage.setItem('nit_nbp', i); } catch(e) {} nbDraw(); nbpScale(); document.querySelectorAll('[data-nbp]').forEach(x => x.classList.toggle('on', +x.dataset.nbp === i)); }
+function nbpScale(){ const el = document.getElementById('nbpscale'); if (!el) return; const t = NBP.T[NBP.i];
+  el.innerHTML = NCOL.map((c, k) => `<span><i style="background:${c}"></i>${k === 0 ? '< ' + t[0] : k === 4 ? '≥ ' + t[3] : t[k - 1] + '–' + t[k]}</span>`).join('') + '<span class="u">mm</span>'; }
+function nbStyle(b, k){
+  if (k === 'nbp') { const x = nbpOf(b); return {pane: 'nitb', color: '#495057', weight: .8, fillColor: nbpCol(x ? x[NBP.i] : null), fillOpacity: .6}; }
+  const r = nbLevel(b, k);
   const c = NB.mode === 'agora' ? (r.n == null ? '#adb5bd' : NBK[r.n].c) : NBB[r.base.k].c;
   return {pane: 'nitb', color: '#495057', weight: .8, fillColor: c, fillOpacity: NB.mode === 'agora' && r.n === 0 ? .25 : .55}; }
 function nbDraw(){
   if (!NB.B) return;
   Object.keys(NBH).forEach(k => { const g = NB[k]; g.clearLayers();
-    NB.B.b.forEach(b => L.geoJSON(b.g, {style: () => nbStyle(b, k)}).bindTooltip(() => nbTip(b, k), {className: 'tt', sticky: true}).addTo(g)); });
+    NB.B.b.forEach(b => L.geoJSON(b.g, {style: () => nbStyle(b, k)}).bindTooltip(() => k === 'nbp' ? nbpTip(b) : nbTip(b, k), {className: 'tt', sticky: true}).addTo(g)); });
   renderNitBai();
 }
 function nitBairros(){
@@ -308,7 +324,7 @@ function nitBairros(){
 function nbSetMode(m){ NB.mode = m; document.querySelectorAll('[data-nbm]').forEach(x => x.classList.toggle('on', x.dataset.nbm === m)); nbDraw(); }
 function renderNitBai(){
   const el = document.getElementById('v-nba'); if (!el || !NB.B) return;
-  const rows = NB.B.b.map(b => ({b, d: nbLevel(b, 'nbd'), c: nbLevel(b, 'nbc'), f: nbLevel(b, 'nbf')}));
+  const rows = NB.B.b.map(b => ({b, d: nbLevel(b, 'nbd'), c: nbLevel(b, 'nbc'), f: nbLevel(b, 'nbf'), p: nbpOf(b)}));
   const key = x => NB.mode === 'agora' ? Math.max(x.d.n ?? 0, x.c.n ?? 0, x.f.n ?? 0) * 10 + Math.max(x.d.base.k, x.c.base.k, x.f.base.k) : Math.max(x.d.base.k, x.c.base.k, x.f.base.k) * 1e7 + x.d.base.e + x.c.base.e;
   rows.sort((a, b) => key(b) - key(a));
   const cell = (r) => NB.mode === 'agora' ? (r.n == null ? '—' : `<span class="rb" style="background:${NBK[r.n].c};color:${r.n === 1 ? '#3d3000' : r.n === 0 ? '#1b4d2b' : '#fff'}">${NBK[r.n].t}</span>`)
@@ -318,10 +334,10 @@ function renderNitBai(){
       <div class="cday" style="margin:6px 0"><button type="button" data-nbm="agora" class="${NB.mode === 'agora' ? 'on' : ''}">Agora (chuva e fogo)</button><button type="button" data-nbm="base" class="${NB.mode === 'base' ? 'on' : ''}">Risco de base</button></div>
       <p class="note">${NB.mode === 'agora' ? 'Estimativa do painel, não é nível oficial: cruza o risco de base do bairro com a chuva medida no pluviômetro da SMDCG mais próximo e, no fogo, com o risco de fogo do INPE, a chuva recente e a umidade prevista. O nível oficial é o estágio da SMDCG.' : 'Parte dos moradores em setores de risco alto ou muito alto do CEPEDEC: baixo (menos de 5%), médio (5 a 20%), alto (20 a 40%), muito alto (40% ou mais).'}</p>
       ${alerta.length ? `<p><b style="color:#c92a2a">Em alerta agora:</b> ${alerta.map(NESC).join(', ')}.</p>` : ''}
-      <p class="note">Ligue no mapa: <a class="lnk" href="#" data-nbl="nbc">chuva e alagamento</a> · <a class="lnk" href="#" data-nbl="nbd">deslizamento</a> · <a class="lnk" href="#" data-nbl="nbf">fogo</a> (um por vez).</p></div>
-    <table><thead><tr><th>Bairro</th><th>Chuva e alagamento</th><th>Deslizamento</th><th>Fogo</th></tr></thead><tbody>` +
-    rows.map(x => `<tr class="row" data-la="${x.b.la}" data-lo="${x.b.lo}" data-z="14"><td><span class="sn">${NESC(x.b.n)}</span><div class="sr">${nbr(x.b.pes, 0)} moradores</div></td><td>${cell(x.c)}</td><td>${cell(x.d)}</td><td>${cell(x.f)}</td></tr>`).join('') +
-    `</tbody></table><div class="note" style="padding:10px 16px">${NESC(NB.B.fonte)}. Gatilhos de chuva provisórios (deslizamento: 15/25/40 mm em 1 h, 30/60/90 mm em 24 h ou 80/120/140 mm em 96 h; alagamento: 15/25/40 mm em 1 h, 30/50/70 mm em 4 h ou 50/80/110 mm em 24 h para atenção/alerta/alerta máximo), a calibrar com o protocolo da SMDCG. Bairro de risco de base baixo desce dois níveis; médio, um.</div>`;
+      <p class="note">Ligue no mapa: <a class="lnk" href="#" data-nbl="nbc">chuva e alagamento</a> · <a class="lnk" href="#" data-nbl="nbd">deslizamento</a> · <a class="lnk" href="#" data-nbl="nbf">fogo</a> · <a class="lnk" href="#" data-nbl="nbp">chuva prevista</a> (um por vez).</p>${D.nit.prevb ? `<p class="note">Chuva prevista por bairro: Open-Meteo, ${NESC(D.nit.prevb.ts)}. Não é previsão oficial.</p>` : ''}</div>
+    <div style="overflow-x:auto"><table style="font-size:12px"><thead><tr><th>Bairro</th><th>Alaga- mento</th><th>Desliza- mento</th><th>Fogo</th><th class="r">Prev. 24 h (mm)</th></tr></thead><tbody>` +
+    rows.map(x => `<tr class="row" data-la="${x.b.la}" data-lo="${x.b.lo}" data-z="14"><td><span class="sn">${NESC(x.b.n)}</span><div class="sr">${nbr(x.b.pes, 0)} moradores</div></td><td>${cell(x.c)}</td><td>${cell(x.d)}</td><td>${cell(x.f)}</td><td class="r num">${x.p ? nbr(x.p[2]) : '—'}</td></tr>`).join('') +
+    `</tbody></table></div><div class="note" style="padding:10px 16px">${NESC(NB.B.fonte)}. Gatilhos de chuva provisórios (deslizamento: 15/25/40 mm em 1 h, 30/60/90 mm em 24 h ou 80/120/140 mm em 96 h; alagamento: 15/25/40 mm em 1 h, 30/50/70 mm em 4 h ou 50/80/110 mm em 24 h para atenção/alerta/alerta máximo), a calibrar com o protocolo da SMDCG. Bairro de risco de base baixo desce dois níveis; médio, um.</div>`;
   el.querySelectorAll('[data-nbm]').forEach(b => b.onclick = () => nbSetMode(b.dataset.nbm));
   el.querySelectorAll('[data-nbl]').forEach(a => a.onclick = e => { e.preventDefault(); setLayer(a.dataset.nbl, true); });
   nRowGo('#v-nba tr.row');
@@ -329,6 +345,7 @@ function renderNitBai(){
 
 // ---------------------------------------------------------------- explicação breve de cada camada (ao parar o mouse)
 const LDESC = {
+  nbp: 'Chuva prevista para o centro de cada bairro (Open-Meteo), nas próximas 6, 12, 24 ou 48 h. Previsão do modelo, não oficial; bairros vizinhos costumam ter o mesmo valor.',
   nbc: 'Estimativa do painel por bairro: risco de inundação do CEPEDEC cruzado com a chuva de 1 h, 4 h e 24 h do pluviômetro da SMDCG mais próximo. Não é nível oficial.',
   nbd: 'Estimativa do painel por bairro: risco de deslizamento do CEPEDEC cruzado com a chuva de 1 h, 24 h e 96 h do pluviômetro da SMDCG mais próximo. Não é nível oficial.',
   nbf: 'Estimativa do painel por bairro: risco de incêndio em vegetação do CEPEDEC cruzado com o risco de fogo do INPE, a chuva recente, a umidade prevista e focos de calor próximos.',

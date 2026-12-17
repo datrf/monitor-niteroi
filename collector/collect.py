@@ -265,6 +265,29 @@ def mar(d):
                     fonte='Open-Meteo Marine (modelo de ondas e nível do mar com maré; é previsão, não medição). Avisos oficiais de ressaca: Marinha do Brasil')
     return f"onda máx. {max((p['ondmax'] or 0) for p in out):.1f} m"
 
+
+@source('chuva prevista por bairro (Open-Meteo)')
+def prevbairro(d):
+    """Chuva prevista para o centro de cada bairro (52 pontos), próximas 48 h. Atualiza a cada hora."""
+    old = d.get('prevb') or {}
+    if old.get('t') and time.time() - old['t'] < 55 * 60: return 'mantida (menos de 1 h)'
+    B = json.load(open(os.path.join(ROOT, 'site', 'nit', 'bairros.json')))['b']
+    url = ('https://api.open-meteo.com/v1/forecast?hourly=precipitation,precipitation_probability&timezone=America%2FSao_Paulo&forecast_days=3'
+           '&latitude=' + ','.join(str(b['la']) for b in B) + '&longitude=' + ','.join(str(b['lo']) for b in B))
+    J = get(url).json(); J = J if isinstance(J, list) else [J]
+    st = NOW.strftime('%Y-%m-%dT%H:00'); out = {}
+    for b, x in zip(B, J):
+        h = x['hourly']; t = h['time']; i0 = t.index(st) if st in t else 0
+        pr = [h['precipitation'][i] or 0 for i in range(i0, min(i0 + 48, len(t)))]
+        pp = [h['precipitation_probability'][i] or 0 for i in range(i0, min(i0 + 24, len(t)))]
+        k = max(range(len(pr)), key=lambda i: pr[i])
+        out[b['n']] = [round(sum(pr[:6]), 1), round(sum(pr[:12]), 1), round(sum(pr[:24]), 1), round(sum(pr), 1), max(pp) if pp else None,
+                       t[i0 + k][8:10] + '/' + t[i0 + k][5:7] + ' ' + t[i0 + k][11:13] + 'h', round(pr[k], 1)]
+    d['prevb'] = dict(t=int(time.time()), ts=NOW.strftime('%d/%m/%Y %H:%M'), b=out,
+                      fonte='Open-Meteo (melhor modelo disponível para o ponto, resolução de alguns quilômetros); previsão, não oficial')
+    mx = max(out.items(), key=lambda kv: kv[1][2])
+    return f"{len(out)} bairros; maior em 24 h: {mx[0]} {mx[1][2]} mm"
+
 # ------------------------------------------------------------------ vizinhos (monitor estadual)
 def hav(a, b, c, e):
     p = math.pi / 180; x = math.sin((c - a) * p / 2) ** 2 + math.cos(a * p) * math.cos(c * p) * math.sin((e - b) * p / 2) ** 2
@@ -413,7 +436,7 @@ def main():
     except Exception as e:
         STATUS['monitor estadual'] = 'falhou: ' + str(e)[:100]; log('FAIL estadual', repr(e))
         EST = {k: v for k, v in prev.items() if k not in ('nit',)}
-    for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, vizinhos): fn(d)
+    for fn in (pluv, tempo, sirenes, apoio, waze, meteo, mar, prevbairro, vizinhos): fn(d)
     # hosp_nat(d)  # consulta ao CNES desativada: a API não respondeu a partir do servidor; vale a classificação pelo nome (site/nit.js)
     try: leitura(d); STATUS['leitura automática'] = 'ok'
     except Exception as e: STATUS['leitura automática'] = 'falhou: ' + str(e)[:100]; log('FAIL leitura', repr(e))
