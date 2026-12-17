@@ -490,8 +490,9 @@ def qualidade_ar(d):
     except Exception as e: msg.append('SMDCG falhou: ' + str(e)[:60]); log('FAIL ar SMDCG', repr(e)[:300])
     # INEA
     try:
-        get(INEA_AQ)   # abre a sessão pública
-        g = get(INEA_AQ + 'DshBrdAQIRegion/GetGridData', params=dict(anAQIRadioOption='CurrentAQIOption', aBulletinDate='', gridId='AQIByRegionGrid',
+        # o servidor do INEA não tem respondido a conexões vindas do GitHub (fora do Brasil): uma tentativa curta só
+        S.get(INEA_AQ, timeout=20).raise_for_status()   # abre a sessão pública
+        g = S.get(INEA_AQ + 'DshBrdAQIRegion/GetGridData', timeout=30, params=dict(anAQIRadioOption='CurrentAQIOption', aBulletinDate='', gridId='AQIByRegionGrid',
                 Context_Bootstrap_Flag='true', _search='false', rows='300', page='1', sidx='IDREGION asc, aqivalue', sord='desc',
                 ssSearchField='__ANY_COLUMN', ssSearchOper='cn', ssSearchString='')).json()
         n0 = len(E)
@@ -508,7 +509,7 @@ def qualidade_ar(d):
             ok = cl in IQAR_ORD
             E.append(dict(org='INEA', n=nome, loc=loc, la=la, lo=lo, t=t, cl=cl, v=val, pol=pol, ok=ok, obs='' if ok else 'sem dado no momento'))
         msg.append(f'INEA {len(E) - n0} estação(ões) em Niterói')
-    except Exception as e: msg.append('INEA falhou: ' + str(e)[:60]); log('FAIL ar INEA', repr(e)[:300])
+    except Exception as e: msg.append('INEA sem resposta ao servidor do painel' if 'Timeout' in repr(e) else 'INEA falhou: ' + str(e)[:60]); log('FAIL ar INEA', repr(e)[:300])
     if not E: raise RuntimeError('; '.join(msg))
     val = [e for e in E if e['ok']]
     pior = max(val, key=lambda e: IQAR_ORD.index(e['cl'])) if val else None
