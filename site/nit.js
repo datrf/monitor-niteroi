@@ -52,7 +52,7 @@ function hospNat(h){
   return 'priv';
 }
 window.NSW = {
-  hospp:'<i class="hsw" style="background:#fff;color:#7048e8;border-color:#7048e8">+</i>',
+
   osm:'<i class="sq" style="background:#e8e3d8;border:1px solid #b9b3a6"></i>',
   npl:'<i class="dt" style="background:#2a73ad"></i>', nsr:'<span style="color:#6b7f8e;font-size:12px;line-height:1">▲</span>',
   nap:'<i class="sq" style="background:#2b8a57">+</i>', nnd:'<i class="dt" style="background:#7048e8;width:8px;height:8px"></i>',
@@ -221,14 +221,20 @@ function nitRender(){ if (!D.nit) return; renderNit(); renderNitSir(); renderNit
 function nitFilter(){
   if (window.NIT_ONLY === false) return;
   const NM = 'Niterói', inN = (la, lo) => inNit(la, lo);
-  if (D.plu) D.plu.st = D.plu.st.filter(s => s[2] === NM);
+  if (D.plu) D.plu.st = D.plu.st.filter(s => s[2] === NM && s[6] !== 'N');   // os da SMDCG ficam na camada própria de Niterói
   D.stations = (D.stations || []).filter(s => (s.mun || '').startsWith(NM) || (s.down || []).includes(NM));
   if (D.obm) { D.obm.u = D.obm.u.filter(u => u.m === NM); const C = new Set(D.obm.u.map(u => u.c));
     if (D.obm.cells) D.obm.cells.features = D.obm.cells.features.filter(f => C.has(f.properties.c)); }
-  if (D.sirenes) D.sirenes.s = D.sirenes.s.filter(s => s[4] === NM);
+  if (D.sirenes) D.sirenes.s = D.sirenes.s.filter(s => s[4] === NM && s[12] !== 'Defesa Civil de Niterói');   // idem
   if (D.forecast) D.forecast.pts = D.forecast.pts.filter(p => inN(p.lat, p.lon));
   if (D.calor) D.calor.m = D.calor.m.filter(x => x[0] === NM);
   if (D.focos) D.focos.f = D.focos.f.filter(f => inN(f[0], f[1]));
+  const pt = x => Array.isArray(x) ? (typeof x[0] === 'number' ? [x[0], x[1]] : [x[2], x[3]]) : [x.la ?? x.lat, x.lo ?? x.lon];
+  if (D.focos10 && Array.isArray(D.focos10.f)) D.focos10.f = D.focos10.f.filter(f => { const [a, b] = pt(f); return a == null || inN(a, b); });
+  if (D.abrigos && Array.isArray(D.abrigos.e)) D.abrigos.e = D.abrigos.e.filter(x => { const [a, b] = pt(x); return a == null || inN(a, b); });
+  if (D.ondas && Array.isArray(D.ondas.p)) D.ondas.p = D.ondas.p.filter(x => x[1] > -23.12 && x[1] < -22.80 && x[2] > -43.25 && x[2] < -42.85);
+  if (D.riscofogo && D.riscofogo.m) D.riscofogo.m = {[NM]: D.riscofogo.m[NM]};
+  if (D.hosp && Array.isArray(D.hosp.h)) D.hosp.h = D.hosp.h.filter(h => h[5] === NM);
   ['inmet_calor', 'inmet_vento'].forEach(k => { if (D[k]) D[k] = D[k].filter(a => (a.ms || []).includes(NM)); });
   if (D.impacto) { const I = D.impacto; I.chuva = (I.chuva || []).filter(z => z.mun === NM); I.rings = (I.rings || []).filter(r => r[3] === NM);
     I.hid = (I.hid || []).filter(h => h.mun === NM); I.geo = (I.geo || []).filter(h => h.mun === NM);

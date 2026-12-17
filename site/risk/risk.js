@@ -156,30 +156,30 @@ function riskInit(){
   map.createPane('sir').style.zIndex = 458;
   const sg = L.layerGroup(), SIRC = {tocando:'#c92a2a', standby:'#2b8a3e', atrasada:'#8a949e'};
   const CHT = ['sem chuva','chuva fraca','chuva moderada','chuva forte','chuva muito forte'];
-  ((D.sirenes || {}).s || []).forEach(([la, lo, nm, ba, mu, est, ch, c15, c1, dt, pes, fc]) => {
+  ((D.sirenes || {}).s || []).forEach(([la, lo, nm, ba, mu, est, ch, c15, c1, dt, pes, fc, fo]) => {
     const c = SIRC[est] || '#8a949e';
     const ic = L.divIcon({className:'sirmk' + (est === 'tocando' ? ' on' : ''), iconSize:[18,18], iconAnchor:[9,9],
       html:`<svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="8" fill="${c}" stroke="#fff" stroke-width="1.6"/><path d="M5.5 11.5h7l-1-4.2a2.5 2.5 0 0 0-5 0z" fill="#fff"/><rect x="5" y="11.8" width="8" height="1.6" rx=".5" fill="#fff"/></svg>`});
     L.marker([la, lo], {icon:ic, pane:'sir'}).bindTooltip(
       `<b>Sirene ${nm}</b><br>${ba ? ba + ' · ' : ''}${mu}<br>Situação: <b style="color:${c}">${est === 'tocando' ? 'TOCANDO' : est === 'atrasada' ? 'sem comunicação recente' : 'em espera'}</b>` +
-      `<span class="sub">Chuva: ${fmm(c15)} mm em 15 min, ${fmm(c1)} mm em 1 h${ch != null ? ' (' + CHT[ch] + ')' : ''} · ${dt}</span>` +
-      `<span class="sub">${fmt.format(pes)} pessoas num raio de 500 m (Censo 2022)${fc && fc.length ? '; ' + fc.join(', ') : ''}</span>`, {className:'tt', direction:'top', offset:[0,-8]}).addTo(sg);
+      `<span class="sub">Chuva: ${c15 != null ? fmm(c15) + ' mm em 15 min, ' : ''}${fmm(c1)} mm em 1 h${ch != null ? ' (' + CHT[ch] + ')' : ''} · ${dt}</span>` +
+      (pes != null ? `<span class="sub">${fmt.format(pes)} pessoas num raio de 500 m (Censo 2022)${fc && fc.length ? '; ' + fc.join(', ') : ''}</span>` : '') +
+      `<span class="sub">Fonte: ${fo || 'sistema estadual de sirenes (CEMADEN-RJ)'}</span>`, {className:'tt', direction:'top', offset:[0,-8]}).addTo(sg);
   });
   regLayer('sir', sg);
   // hospitais e pronto atendimento (CNES)
   map.createPane('hosp').style.zIndex = 456;
-  const hg = L.layerGroup(), hp = L.layerGroup(), ug = L.layerGroup();
+  const hg = L.layerGroup(), pg = L.layerGroup(), ug = L.layerGroup();
   ((D.hosp || {}).h || []).forEach(h => {
     const [c, nm, tp, la, lo, mu, ba, en, tel, h24, fl, cp] = h, upa = tp === 73;
     const lt = cp ? cp[0] : 0, uti = cp ? cp[2] : 0;
     const sz = upa ? 16 : lt >= 200 ? 22 : lt >= 50 ? 19 : 16;
-    const hc = !upa && window.hospNat && hospNat(h) !== 'pub' ? '#7048e8' : '#c92a2a';
     const ic = L.divIcon({className:'hmk', iconSize:[sz, sz], iconAnchor:[sz/2, sz/2],
       html: upa ? `<svg viewBox="0 0 16 16" width="${sz}" height="${sz}"><rect x="1" y="1" width="14" height="14" rx="3" fill="#e8590c" stroke="#fff" stroke-width="1.4"/><path d="M6.6 4h2.8v2.6H12v2.8H9.4V12H6.6V9.4H4V6.6h2.6z" fill="#fff"/></svg>`
-        : `<svg viewBox="0 0 16 16" width="${sz}" height="${sz}"><circle cx="8" cy="8" r="7" fill="${uti ? hc : '#fff'}" stroke="${uti ? '#fff' : hc}" stroke-width="1.5"/><path d="M6.8 3.8h2.4v3h3v2.4h-3v3H6.8v-3h-3V6.8h3z" fill="${uti ? '#fff' : hc}"/></svg>`});
-    L.marker([la, lo], {icon:ic, pane:'hosp'}).bindTooltip(hospTip(h), {className:'tt', direction:'top', offset:[0, -sz/2]}).addTo(upa ? ug : (window.hospNat && hospNat(h) !== 'pub' ? hp : hg));
+        : hospSvg(h[14] || 'P', uti, sz)});
+    L.marker([la, lo], {icon:ic, pane:'hosp'}).bindTooltip(hospTip(h), {className:'tt', direction:'top', offset:[0, -sz/2]}).addTo(upa ? ug : (h[14] && h[14] !== 'P') ? pg : hg);
   });
-  regLayer('hosp', hg); if (LDEF.flatMap(g => g[1]).some(x => x[0] === 'hospp')) regLayer('hospp', hp); regLayer('upa', ug);
+  regLayer('hosp', hg); regLayer('hpri', pg); regLayer('upa', ug);
   map.on('click', riskClick);
   if (RTH[mode]) riskMode(mode);
 }
@@ -200,7 +200,7 @@ function renderImpact(){
   const hid = (I.hid || []).map(h => `<tr><td>${h.mun}</td><td><span class="rkb" style="background:${RISK[h.niv].c}"></span>${RISK[h.niv].t}</td><td class="r num"><b>${nf(h.rinP)}</b></td><td class="r num">${nf(h.i70)}</td><td class="r num">${nf(h.c9)}</td></tr>`).join('');
   const SS = (D.sirenes || {}).s || [], nT = SS.filter(x => x[5] === 'tocando'), nA = SS.filter(x => x[5] === 'atrasada').length;
   const sirB = SS.length ? `<div class="izone" style="border-left-color:${nT.length ? '#c92a2a' : '#2b8a3e'}"><div class="izh"><b>Sirenes de alerta</b><span class="note">${D.sirenes.ts}</span></div>
-    <div class="izs">${nT.length ? `<b style="color:#c92a2a">${nT.length} tocando</b>: ${nT.map(x => x[2] + ' (' + x[4] + ')').join('; ')}. ` : '<b>Nenhuma tocando.</b> '}${SS.length - nT.length - nA} em espera e ${nA} sem comunicação recente, em ${new Set(SS.map(x => x[4])).size} municípios.</div></div>` : '';
+    <div class="izs">${nT.length ? `<b style="color:#c92a2a">${nT.length} tocando</b>: ${nT.map(x => x[2] + ' (' + x[4] + ')').join('; ')}. ` : '<b>Nenhuma tocando.</b> '}${SS.length - nT.length - nA} em espera e ${nA} sem comunicação recente, em ${new Set(SS.map(x => x[4])).size} municípios.${D.nit_estagio ? ` Niterói em estágio <b>${D.nit_estagio.est}</b> (${D.nit_estagio.ts.slice(11)}).` : ''}</div></div>` : '';
   el.innerHTML = `<div class="secth">Impacto possível · ${I.ts || ''}</div>${sirB}
     <div class="ikr">${k(nf(T.expP), 'pessoas em setores de risco muito alto na área de chuva forte', '#c92a2a')}${k(nf(T.ridP), 'deslizamento')}${k(nf(T.rinP), 'inundação')}${k(nf(T.nfcu), 'comunidades')}</div>
     <div class="note" style="padding:0 16px 10px">Área: raio de ${I.raio || 5} km em torno de cada pluviômetro com chuva forte (10 mm em 1 h, 30 mm em 3 h ou 25 mm em 6 h). Conta só os setores censitários classificados como <b>muito alto</b> nos índices do CEPEDEC/SEDEC-RJ, com a população do Censo 2022. É uma estimativa de quem mora em área mais crítica, não de pessoas atingidas.</div>
@@ -216,6 +216,14 @@ function renderImpact(){
 }
 
 const HTP = {5:'Hospital geral', 7:'Hospital especializado', 15:'Unidade mista', 73:'Pronto atendimento'};
+const HCOL = {P:'#c92a2a', F:'#0c8599', R:'#1c7ed6'};
+const HNAT = {P:'Público', F:'Privado sem fins lucrativos (filantrópico ou associação)', R:'Privado'};
+function hospSvg(k, uti, sz){
+  const c = HCOL[k] || HCOL.P;
+  return k === 'P'
+    ? `<svg viewBox="0 0 16 16" width="${sz}" height="${sz}"><circle cx="8" cy="8" r="7" fill="${uti ? c : '#fff'}" stroke="${uti ? '#fff' : c}" stroke-width="1.5"/><path d="M6.8 3.8h2.4v3h3v2.4h-3v3H6.8v-3h-3V6.8h3z" fill="${uti ? '#fff' : c}"/></svg>`
+    : `<svg viewBox="0 0 16 16" width="${sz}" height="${sz}"><path d="M8 1 15 8 8 15 1 8z" fill="${uti ? c : '#fff'}" stroke="${uti ? '#fff' : c}" stroke-width="1.5"/><path d="M7.1 4.6h1.8v2.5h2.5v1.8H8.9v2.5H7.1V8.9H4.6V7.1h2.5z" fill="${uti ? '#fff' : c}"/></svg>`;
+}
 function hospCap(cp){
   if (!cp) return 'Leitos: sem dado no CNES';
   const u = [cp[4] ? cp[4] + ' adulto' : '', cp[5] ? cp[5] + ' pediátrica' : '', cp[6] ? cp[6] + ' neonatal' : '', cp[7] ? cp[7] + ' queimados' : ''].filter(Boolean);
@@ -224,9 +232,9 @@ function hospCap(cp){
 function hospTip(h){
   const [c, nm, tp, la, lo, mu, ba, en, tel, h24, fl, cp] = h;
   const sv = [fl[0] === '1' ? 'centro cirúrgico' : '', fl[1] === '1' ? 'obstétrico' : '', fl[2] === '1' ? 'neonatal' : ''].filter(Boolean);
-  const nat = window.hospNat ? {pub:'público', priv:'privado', fil:'filantrópico'}[hospNat(h)] : '';
-  return `<b>${nm}</b><br>${HTP[tp] || ''}${nat ? ' · ' + nat : ''} · ${mu}${ba ? ' · ' + ba : ''}` +
+  return `<b>${nm}</b><br>${HTP[tp] || ''} · ${mu}${ba ? ' · ' + ba : ''}` +
+    (h[14] ? `<br><b style="color:${HCOL[h[14]] || 'inherit'}">${HNAT[h[14]] || 'Natureza não informada'}</b>${h[15] && h[14] !== 'P' ? ' · atende SUS' : ''}` : '') +
     `<span class="sub">${hospCap(cp)}</span>` +
     `<span class="sub">${h24 ? 'Atendimento 24 h' : 'Sem plantão 24 h no CNES'}${fl[4] === '1' ? ' · atende SUS' : ''}${sv.length ? ' · ' + sv.join(', ') : ''}</span>` +
-    `<span class="sub">${en}${tel ? ' · tel. ' + tel : ''} · CNES ${c}${h[12] ? ' · <i>posição aproximada (endereço não localizado)</i>' : ''}</span>`;
+    `<span class="sub">${en}${tel ? ' · tel. ' + tel : ''} · CNES ${c}${h[13] ? ' · natureza jurídica ' + h[13] : ''}${h[12] ? ' · <i>posição aproximada (endereço não localizado)</i>' : ''}</span>`;
 }
